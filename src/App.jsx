@@ -1,13 +1,10 @@
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Home from './pages/Home';
 import Login from './pages/Login';
-import Dashboard from './pages/Dashboard';
 import LeaveManagement from './pages/LeaveManagement';
 import EmployeeMaster from './pages/masters/EmployeeMaster';
-import EmployeeProfile from './pages/EmployeeProfile';
-import Attendance from './pages/Attendance';
-import Projects from './pages/Projects';
-import Tasks from './pages/Tasks';
+import UnderDevelopment from './pages/UnderDevelopment';
+
 import Layout from './components/Layout';
 import './index.css';
 
@@ -19,16 +16,40 @@ function App() {
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />
 
-        {/* Protected (app shell) routes */}
+        {/* Protected (app shell) routes — Only 3 active pages enabled */}
         <Route element={<Layout />}>
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/leave" element={<LeaveManagement />} />
-          <Route path="/projects" element={<Projects />} />
-          <Route path="/tasks" element={<Tasks />} />
-          <Route path="/attendance" element={<Attendance />} />
-          <Route path="/profile" element={<EmployeeProfile />} />
+          {/* Active Enabled Pages */}
+          <Route path="/employees" element={<EmployeeMaster />} />
           <Route path="/masters/employees" element={<EmployeeMaster />} />
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/leave" element={<LeaveManagement key="leave-main" />} />
+          <Route path="/my-leave" element={<LeaveManagement key="leave-personal" personalMode />} />
+
+          {/* Under Development Pages (Hidden until later phases) */}
+          <Route path="/dashboard" element={<UnderDevelopment pageName="Dashboard" />} />
+          <Route path="/attendance" element={<UnderDevelopment pageName="Attendance" />} />
+          <Route path="/projects" element={<UnderDevelopment pageName="Projects" />} />
+          <Route path="/tasks" element={<UnderDevelopment pageName="Tasks" />} />
+          <Route path="/timesheets" element={<UnderDevelopment pageName="Timesheets" />} />
+          <Route path="/reports" element={<UnderDevelopment pageName="Reports & MIS" />} />
+          <Route path="/notifications" element={<UnderDevelopment pageName="Notifications" />} />
+          <Route path="/profile" element={<UnderDevelopment pageName="Employee Profile" />} />
+          <Route path="/settings" element={<UnderDevelopment pageName="Settings" />} />
+
+          {/* Masters Routes — Under Development */}
+          <Route path="/masters/tenants" element={<UnderDevelopment pageName="Tenant Master" />} />
+          <Route path="/masters/departments" element={<UnderDevelopment pageName="Department Master" />} />
+          <Route path="/masters/teams" element={<UnderDevelopment pageName="Teams Master" />} />
+          <Route path="/masters/designations" element={<UnderDevelopment pageName="Designation Master" />} />
+          <Route path="/masters/branches" element={<UnderDevelopment pageName="Branch / Location Master" />} />
+          <Route path="/masters/customers" element={<UnderDevelopment pageName="Customer Master" />} />
+          <Route path="/masters/holidays" element={<UnderDevelopment pageName="Holiday Calendar" />} />
+          <Route path="/masters/leave-policy" element={<UnderDevelopment pageName="Leave Policy Master" />} />
+          <Route path="/masters/documents" element={<UnderDevelopment pageName="Document Types Master" />} />
+          <Route path="/masters/roles" element={<UnderDevelopment pageName="Roles & Permissions" />} />
+          <Route path="/masters/reports-config" element={<UnderDevelopment pageName="MIS Reports Config" />} />
+
+          {/* Catch-all redirect */}
+          <Route path="*" element={<Navigate to="/leave" replace />} />
         </Route>
       </Routes>
     </HashRouter>

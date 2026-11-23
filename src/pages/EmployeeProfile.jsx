@@ -1091,10 +1091,10 @@ export default function EmployeeProfile() {
                 <table className="docs-table">
                   <thead>
                     <tr>
-                      <th>Document Name</th>
+                      <th>Document name</th>
                       <th>Type</th>
-                      <th>File Size</th>
-                      <th>Upload Date</th>
+                      <th>File size</th>
+                      <th>Upload date</th>
                       <th>Status</th>
                       <th>Actions</th>
                     </tr>

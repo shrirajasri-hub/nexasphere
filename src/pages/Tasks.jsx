@@ -559,13 +559,13 @@ export default function Tasks() {
           <table className="tsk-table">
             <thead>
               <tr>
-                <th>Task ID & Title</th>
+                <th>Task id & title</th>
                 <th>Project</th>
                 <th>Milestone</th>
                 <th>Assignee</th>
                 <th>Priority</th>
-                <th>Due Date</th>
-                <th>Checklist / Progress</th>
+                <th>Due date</th>
+                <th>Checklist / progress</th>
                 <th>Status</th>
                 <th>Action</th>
               </tr>

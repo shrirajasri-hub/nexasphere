@@ -19,6 +19,20 @@ const ALL_STAFF_MEMBERS = [
   { empId: 'EMP-2098', name: 'Vignesh M.', dept: 'Maintenance', manager: 'Suresh Babu (Operations)' }
 ];
 
+const getPrefilledEmployeeInfo = (user) => {
+  const empId = user?.empId || 'EMP-2041';
+  const matched = ALL_STAFF_MEMBERS.find(
+    m => m.empId === empId || (user?.name && m.name.toLowerCase() === user.name.toLowerCase())
+  );
+  const isSup = user?.role === 'supervisor' || user?.role === 'manager';
+  return {
+    name: user?.name || matched?.name || 'Priya Sundaram',
+    empId: user?.empId || matched?.empId || 'EMP-2041',
+    dept: user?.dept || matched?.dept || 'Design & UX',
+    manager: matched?.manager || (isSup ? 'Sarah Jenkins (Platform Super Admin)' : 'Vikram Malhotra (VP Tech)'),
+  };
+};
+
 // Helper to determine if a leave request belongs to an employee reporting to the given supervisor
 const isReportingToSupervisor = (req, supervisorUser) => {
   if (!supervisorUser) return false;
@@ -130,7 +144,7 @@ const PRESET_REASONS = [
   'Dental Procedure Recovery'
 ];
 
-export default function LeaveManagement() {
+export default function LeaveManagement({ personalMode = false }) {
   const [currentUser, setCurrentUser] = useState(() => {
     try {
       const saved = localStorage.getItem('nexa_auth');
@@ -236,10 +250,19 @@ export default function LeaveManagement() {
   // Supervisor Team View & Filter State
   const [supervisorFilter, setSupervisorFilter] = useState('All Submissions');
   // Form State initialized with logged-in user details
-  const [employeeName, setEmployeeName] = useState(currentUser.name || 'Priya Sundaram');
-  const [employeeId, setEmployeeId] = useState(currentUser.empId || 'EMP-2041');
-  const [department, setDepartment] = useState(currentUser.dept || 'Design & UX');
-  const [reportingManager, setReportingManager] = useState('Sarah Jenkins (Director of Eng)');
+  const prefilled = getPrefilledEmployeeInfo(currentUser);
+  const [employeeName, setEmployeeName] = useState(prefilled.name);
+  const [employeeId, setEmployeeId] = useState(prefilled.empId);
+  const [department, setDepartment] = useState(prefilled.dept);
+  const [reportingManager, setReportingManager] = useState(prefilled.manager);
+
+  useEffect(() => {
+    const info = getPrefilledEmployeeInfo(currentUser);
+    setEmployeeName(info.name);
+    setEmployeeId(info.empId);
+    setDepartment(info.dept);
+    setReportingManager(info.manager);
+  }, [currentUser]);
   const [leaveType, setLeaveType] = useState('Sick Leave (SL)');
   const [durationMode, setDurationMode] = useState('Full Day');
   const [fromDate, setFromDate] = useState('');
@@ -752,13 +775,18 @@ export default function LeaveManagement() {
     setEditingRequest(null);
   };
 
-  const isEmployee = currentUser?.role === 'employee';
-  const isSupervisor = currentUser?.role === 'supervisor' || currentUser?.role === 'manager';
+  const isEmployee = personalMode || currentUser?.role === 'employee';
+  const isSupervisor = !personalMode && (currentUser?.role === 'supervisor' || currentUser?.role === 'manager');
+
+  useEffect(() => {
+    if (isSupervisor && showApplyForm) {
+      setShowApplyForm(false);
+    }
+  }, [isSupervisor, showApplyForm]);
 
   const myRequests = submittedRequests.filter(req =>
-    req.empId === currentUser?.empId ||
-    req.employeeName.toLowerCase().includes('priya') ||
-    (currentUser?.name && req.employeeName.toLowerCase().includes(currentUser.name.toLowerCase().split(' ')[0]))
+    (currentUser?.empId && req.empId === currentUser.empId) ||
+    (currentUser?.name && req.employeeName.toLowerCase() === currentUser.name.toLowerCase())
   );
 
   const supervisorTeamRequests = submittedRequests.filter(req =>
@@ -841,9 +869,11 @@ export default function LeaveManagement() {
               >
                 <Download size={14} /> Export Policy
               </button>
-              <button className="leave-btn-primary" onClick={() => setShowApplyForm(true)}>
-                <Plus size={15} /> Apply for Leave
-              </button>
+              {!isSupervisor && (
+                <button className="leave-btn-primary" onClick={() => setShowApplyForm(true)}>
+                  <Plus size={15} /> Apply for Leave
+                </button>
+              )}
             </>
           )}
         </div>
@@ -918,38 +948,33 @@ export default function LeaveManagement() {
                   type="text"
                   className={`leave-input ${formErrors.employeeName ? 'input-error' : ''}`}
                   value={employeeName}
-                  onChange={e => setEmployeeName(e.target.value)}
-                  placeholder="e.g. Alex Mercer"
+                  disabled
+                  readOnly
                 />
                 {formErrors.employeeName && <span className="err-msg">{formErrors.employeeName}</span>}
               </div>
 
               <div className="leave-field">
-                <label>Employee ID <span className="req-star">*</span></label>
+                <label>Employee No <span className="req-star">*</span></label>
                 <input
                   type="text"
                   className={`leave-input ${formErrors.employeeId ? 'input-error' : ''}`}
                   value={employeeId}
-                  onChange={e => setEmployeeId(e.target.value)}
-                  placeholder="e.g. EMP-8842"
+                  disabled
+                  readOnly
                 />
                 {formErrors.employeeId && <span className="err-msg">{formErrors.employeeId}</span>}
               </div>
 
               <div className="leave-field">
                 <label>Department <span className="req-star">*</span></label>
-                <select
+                <input
+                  type="text"
                   className={`leave-input ${formErrors.department ? 'input-error' : ''}`}
                   value={department}
-                  onChange={e => setDepartment(e.target.value)}
-                >
-                  <option value="Engineering">Engineering & Tech</option>
-                  <option value="Product & Design">Product & Design</option>
-                  <option value="Human Resources">Human Resources (HR)</option>
-                  <option value="Finance & Accounts">Finance & Accounts</option>
-                  <option value="Sales & Marketing">Sales & Marketing</option>
-                  <option value="Operations">Operations & Logistics</option>
-                </select>
+                  disabled
+                  readOnly
+                />
                 {formErrors.department && <span className="err-msg">{formErrors.department}</span>}
               </div>
 
@@ -959,8 +984,8 @@ export default function LeaveManagement() {
                   type="text"
                   className={`leave-input ${formErrors.reportingManager ? 'input-error' : ''}`}
                   value={reportingManager}
-                  onChange={e => setReportingManager(e.target.value)}
-                  placeholder="e.g. Sarah Jenkins"
+                  disabled
+                  readOnly
                 />
                 {formErrors.reportingManager && <span className="err-msg">{formErrors.reportingManager}</span>}
               </div>
@@ -1251,34 +1276,108 @@ export default function LeaveManagement() {
       {/* ─── Leave Summary Cards & Applications History Queue (Hidden while applying) ─── */}
       {!showApplyForm && (
         <>
-          <div className="leave-summary-grid">
-            {balances.map(item => {
-              const remaining = item.allocated - item.used;
-              const percentage = Math.round((item.used / item.allocated) * 100);
-              return (
-                <div key={item.id} className="leave-stat-card">
-                  <div className="leave-stat-card__top">
-                    <span className="leave-stat-card__dot" style={{ background: item.color }} />
-                    <span className="leave-stat-card__label">{item.label}</span>
+          {isSupervisor ? (
+            <div className="leave-summary-grid">
+              {[
+                {
+                  id: 'pending',
+                  filterKey: 'Pending My Approval',
+                  label: 'Pending My Approval',
+                  count: supervisorTeamRequests.filter(r => r.status === 'Pending Approval').length,
+                  sub: 'requests awaiting action',
+                  footLeft: 'Needs review',
+                  color: '#f59e0b',
+                },
+                {
+                  id: 'approved',
+                  filterKey: 'Approved',
+                  label: 'Approved Team Leaves',
+                  count: supervisorTeamRequests.filter(r => r.status === 'Approved' || r.status === 'Approved (Regularised)').length,
+                  sub: 'approved requests',
+                  footLeft: 'Confirmed',
+                  color: '#10b981',
+                },
+                {
+                  id: 'rejected',
+                  filterKey: 'Rejected',
+                  label: 'Rejected Requests',
+                  count: supervisorTeamRequests.filter(r => r.status === 'Rejected').length,
+                  sub: 'declined requests',
+                  footLeft: 'Closed',
+                  color: '#ef4444',
+                },
+                {
+                  id: 'all',
+                  filterKey: 'All Submissions',
+                  label: 'Total Team Submissions',
+                  count: supervisorTeamRequests.length,
+                  sub: 'from direct reportees',
+                  footLeft: 'All statuses',
+                  color: '#2563eb',
+                },
+              ].map(card => {
+                const total = supervisorTeamRequests.length || 1;
+                const pct = Math.round((card.count / total) * 100);
+                return (
+                  <div
+                    key={card.id}
+                    className="leave-stat-card"
+                    style={{ cursor: 'pointer', borderColor: supervisorFilter === card.filterKey ? card.color : undefined }}
+                    onClick={() => setSupervisorFilter(card.filterKey)}
+                    title={`Filter by ${card.label}`}
+                  >
+                    <div className="leave-stat-card__top">
+                      <span className="leave-stat-card__dot" style={{ background: card.color }} />
+                      <span className="leave-stat-card__label">{card.label}</span>
+                    </div>
+                    <div className="leave-stat-card__main">
+                      <span className="leave-stat-card__bal">{card.count}</span>
+                      <span className="leave-stat-card__sub">{card.sub}</span>
+                    </div>
+                    <div className="leave-stat-card__bar-bg">
+                      <div
+                        className="leave-stat-card__bar-fill"
+                        style={{ width: `${card.id === 'all' ? (supervisorTeamRequests.length > 0 ? 100 : 0) : pct}%`, background: card.color }}
+                      />
+                    </div>
+                    <div className="leave-stat-card__foot">
+                      <span>{card.footLeft}</span>
+                      <span>{card.id === 'all' ? `${supervisorTeamRequests.length} Total` : `${pct}% of Team`}</span>
+                    </div>
                   </div>
-                  <div className="leave-stat-card__main">
-                    <span className="leave-stat-card__bal">{remaining}</span>
-                    <span className="leave-stat-card__sub">/ {item.allocated} days available</span>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="leave-summary-grid">
+              {balances.map(item => {
+                const remaining = item.allocated - item.used;
+                const percentage = Math.round((item.used / item.allocated) * 100);
+                return (
+                  <div key={item.id} className="leave-stat-card">
+                    <div className="leave-stat-card__top">
+                      <span className="leave-stat-card__dot" style={{ background: item.color }} />
+                      <span className="leave-stat-card__label">{item.label}</span>
+                    </div>
+                    <div className="leave-stat-card__main">
+                      <span className="leave-stat-card__bal">{remaining}</span>
+                      <span className="leave-stat-card__sub">/ {item.allocated} days available</span>
+                    </div>
+                    <div className="leave-stat-card__bar-bg">
+                      <div
+                        className="leave-stat-card__bar-fill"
+                        style={{ width: `${percentage}%`, background: item.color }}
+                      />
+                    </div>
+                    <div className="leave-stat-card__foot">
+                      <span>{item.used} Days Used</span>
+                      <span>{percentage}% Utilized</span>
+                    </div>
                   </div>
-                  <div className="leave-stat-card__bar-bg">
-                    <div
-                      className="leave-stat-card__bar-fill"
-                      style={{ width: `${percentage}%`, background: item.color }}
-                    />
-                  </div>
-                  <div className="leave-stat-card__foot">
-                    <span>{item.used} Days Used</span>
-                    <span>{percentage}% Utilized</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
 
           <div className="leave-table-card">
             <div className="leave-table-card__header">
@@ -1347,27 +1446,43 @@ export default function LeaveManagement() {
               <table className="leave-custom-table">
                 <thead>
                   <tr>
-                    <th>Request ID & Employee</th>
-                    <th>Department</th>
-                    <th>Leave Type</th>
-                    <th>Duration</th>
-                    <th>Days</th>
-                    <th>Reason & Handover</th>
-                    <th>Attachment</th>
-                    <th>Status</th>
-                    <th>Actions</th>
+                    {isEmployee ? (
+                      <>
+                        <th>Request id</th>
+                        <th>Leave type</th>
+                        <th>Duration & days</th>
+                        <th>Reason & handover</th>
+                        <th>Attachment</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                      </>
+                    ) : (
+                      <>
+                        <th>Request id & employee</th>
+                        <th>Department</th>
+                        <th>Leave type</th>
+                        <th>Duration</th>
+                        <th>Days</th>
+                        <th>Reason & handover</th>
+                        <th>Attachment</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                      </>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
                   {displayedRequests.length === 0 ? (
                     <tr className="leave-empty-row">
-                      <td colSpan={9}>
+                      <td colSpan={isEmployee ? 7 : 9}>
                         <div className="leave-empty-state">
                           <Calendar size={36} />
                           <h4>No Leave Requests Found</h4>
                           <p>
                             {isEmployee
                               ? 'You have no submitted leave applications in this view. Click "Apply for Leave" above to create an entry.'
+                              : isSupervisor
+                              ? 'No team leave requests match the selected status filter.'
                               : 'Click "Apply for Leave" above to create your first leave request entry.'
                             }
                           </p>
@@ -1377,32 +1492,63 @@ export default function LeaveManagement() {
                   ) : (
                     displayedRequests.map((req) => (
                       <tr key={req.id}>
-                        <td>
-                          <div className="emp-cell">
-                            <div className="emp-cell-avatar">
-                              {req.employeeName.charAt(0)}
+                        {isEmployee ? (
+                          <td>
+                            <span className="emp-id-badge">{req.id}</span>
+                          </td>
+                        ) : (
+                          <td>
+                            <div className="emp-cell">
+                              <div className="emp-cell-avatar">
+                                {req.employeeName.charAt(0)}
+                              </div>
+                              <div>
+                                <div className="emp-cell-name">{req.employeeName}</div>
+                                <div className="emp-cell-id">{req.id} • {req.empId}</div>
+                              </div>
                             </div>
-                            <div>
-                              <div className="emp-cell-name">{req.employeeName}</div>
-                              <div className="emp-cell-id">{req.id} • {req.empId}</div>
-                            </div>
-                          </div>
-                        </td>
-                        <td>
-                          <span className="dept-tag">{req.department}</span>
-                        </td>
+                          </td>
+                        )}
+                        {!isEmployee && (
+                          <td>
+                            <span className="dept-tag">{req.department}</span>
+                          </td>
+                        )}
                         <td>
                           <span className="leave-tag">{req.leaveType}</span>
                         </td>
-                        <td>
-                          <div className="duration-cell">
-                            <div className="date-range">{req.dates}</div>
-                            <div className="mode-sub">{req.duration}</div>
-                          </div>
-                        </td>
-                        <td>
-                          <strong>{req.days}d</strong>
-                        </td>
+                        {isEmployee ? (
+                          <td>
+                            <div className="duration-cell">
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                <span className="date-range">{req.dates}</span>
+                                <strong style={{
+                                  color: 'var(--navy-700, #162b57)',
+                                  background: 'var(--navy-50, #f0f5fc)',
+                                  border: '1px solid var(--navy-200, #a8c0eb)',
+                                  padding: '1px 6px',
+                                  borderRadius: 4,
+                                  fontSize: 11.5
+                                }}>
+                                  {req.days} {req.days === 1 ? 'day' : 'days'}
+                                </strong>
+                              </div>
+                              <div className="mode-sub">{req.duration}</div>
+                            </div>
+                          </td>
+                        ) : (
+                          <>
+                            <td>
+                              <div className="duration-cell">
+                                <div className="date-range">{req.dates}</div>
+                                <div className="mode-sub">{req.duration}</div>
+                              </div>
+                            </td>
+                            <td>
+                              <strong>{req.days}d</strong>
+                            </td>
+                          </>
+                        )}
                         <td>
                           <div className="reason-cell">
                             <div className="reason-text" title={req.reason}>"{req.reason}"</div>
@@ -1442,40 +1588,30 @@ export default function LeaveManagement() {
                               {req.status === 'Dates Blocked (Pending Regularisation)' && !req.regularised && (
                                 <button
                                   type="button"
-                                  className="btn-regularise-table"
+                                  className="btn-action-icon btn-action-icon--regularise"
                                   onClick={() => handleOpenRegularise(req)}
-                                  title="Submit reason and documents to regularise this leave"
+                                  title="Regularise Blocked Leave"
                                 >
-                                  <FileCheck2 size={12} /> Regularise
+                                  <FileCheck2 size={14} />
                                 </button>
                               )}
                               <button
                                 type="button"
-                                className="btn-view-details"
+                                className="btn-action-icon btn-action-icon--view"
                                 onClick={() => setSelectedRequest(req)}
-                                title="View full request details"
+                                title="View Request Details"
                               >
-                                <Eye size={12} /> Details
+                                <Eye size={14} />
                               </button>
                               {req.status === 'Pending Approval' && (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="btn-edit-leave"
-                                    onClick={() => handleOpenEdit(req)}
-                                    title="Edit this pending leave application"
-                                  >
-                                    <Edit2 size={12} /> Edit
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="btn-withdraw"
-                                    onClick={() => handleWithdrawRequest(req.id)}
-                                    title="Withdraw this pending request"
-                                  >
-                                    <Trash2 size={12} /> Withdraw
-                                  </button>
-                                </>
+                                <button
+                                  type="button"
+                                  className="btn-action-icon btn-action-icon--edit"
+                                  onClick={() => handleOpenEdit(req)}
+                                  title="Edit Application / Withdraw"
+                                >
+                                  <Edit2 size={14} />
+                                </button>
                               )}
                             </div>
                           ) : (
@@ -1507,11 +1643,11 @@ export default function LeaveManagement() {
                               ) : (
                                 <button
                                   type="button"
-                                  className="btn-view-details"
+                                  className="btn-action-icon btn-action-icon--view"
                                   onClick={() => setSelectedRequest(req)}
                                   title="View Request Details"
                                 >
-                                  <Eye size={12} /> Details
+                                  <Eye size={14} />
                                 </button>
                               )}
                             </div>
@@ -2096,21 +2232,36 @@ export default function LeaveManagement() {
                 </div>
               </div>
 
-              <div className="leave-details-footer" style={{ borderTop: '1px solid #e2e8f0', padding: '14px 24px', display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <div className="leave-details-footer" style={{ borderTop: '1px solid #e2e8f0', padding: '14px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <button
                   type="button"
-                  className="dash-btn-ghost"
-                  onClick={() => setEditingRequest(null)}
+                  className="btn-withdraw"
+                  style={{ background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca', padding: '7px 14px', borderRadius: 6, display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}
+                  onClick={() => {
+                    const idToWithdraw = editingRequest.id;
+                    setEditingRequest(null);
+                    handleWithdrawRequest(idToWithdraw);
+                  }}
+                  title="Withdraw this pending request"
                 >
-                  Cancel
+                  <Trash2 size={13} /> Withdraw Application
                 </button>
-                <button
-                  type="submit"
-                  className="leave-btn-primary"
-                  style={{ minWidth: 130 }}
-                >
-                  <CheckCircle2 size={15} /> Save Changes
-                </button>
+                <div style={{ display: 'flex', gap: 10 }}>
+                  <button
+                    type="button"
+                    className="dash-btn-ghost"
+                    onClick={() => setEditingRequest(null)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="leave-btn-primary"
+                    style={{ minWidth: 130 }}
+                  >
+                    <CheckCircle2 size={15} /> Save Changes
+                  </button>
+                </div>
               </div>
             </form>
           </div>

@@ -11,6 +11,7 @@ const PAGE_TITLES = {
   '/employees':          { title: 'Employees',        sub: 'Manage your global workforce' },
   '/attendance':         { title: 'Attendance',       sub: 'Check in/out, monthly calendar and daily log' },
   '/leave':              { title: 'Leave Management', sub: 'Submit leave requests, voice dictation & approvals' },
+  '/my-leave':           { title: 'Apply Leave',      sub: 'Submit personal leave applications and view your balances' },
   '/projects':           { title: 'Projects & Milestones', sub: 'Portfolio view, milestone roadmap, and team delivery tracker' },
   '/tasks':              { title: 'Tasks Board',            sub: 'Kanban workflow, subtask checklists, and progress notes' },
   '/timesheets':         { title: 'Timesheets',       sub: 'Review and approve project timesheets' },
@@ -141,6 +142,11 @@ export default function Header({ onToggleSidebar, collapsed }) {
     setAuthData(newRole);
     setRoleMenuOpen(false);
     window.dispatchEvent(new Event('nexa_role_change'));
+    if (r.role === 'hr' || r.role === 'admin') {
+      navigate('/masters/employees');
+    } else if (r.role === 'employee' || r.role === 'supervisor') {
+      navigate('/leave');
+    }
   };
 
   const handleSignOut = () => {

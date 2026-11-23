@@ -3,7 +3,7 @@ import {
   LayoutDashboard, Users, User, Clock, CalendarDays, FolderKanban,
   CheckSquare, Timer, BarChart3, Bell, BookOpen, Settings,
   ChevronDown, ChevronRight, Shield, Globe, Database,
-  Briefcase, Building2, FileText, UserCheck
+  Briefcase, Building2, FileText, UserCheck, Layers
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import Logo from './Logo';
@@ -12,10 +12,13 @@ import { useTheme } from '../context/ThemeContext';
 import { triggerPlannedFeatureModal } from './YetToBeDevelopedModal';
 import './Sidebar.css';
 
-// ─── Active scope paths (Phase 2 approved only) ───
-const ACTIVE_PATHS = ['/dashboard', '/leave', '/profile', '/masters/employees'];
-
-const isInScope = (to) => ACTIVE_PATHS.some(p => to === p || to.startsWith(p));
+// ─── Scope Control: Only 3 active modules enabled (Employee Master in HR, Apply Leave in Employee, Approve Leave in Supervisor) ───
+const isInScope = (path, role) => {
+  if (role === 'employee') return path === '/leave';
+  if (role === 'supervisor' || role === 'manager') return path === '/leave' || path === '/my-leave';
+  // HR / Admin
+  return path === '/masters/employees' || path === '/employees';
+};
 
 const EMPLOYEE_NAV = [
   { icon: LayoutDashboard, label: 'My Dashboard',    to: '/dashboard' },
@@ -23,6 +26,7 @@ const EMPLOYEE_NAV = [
   { icon: Clock,           label: 'My Attendance',   to: '/attendance' },
   { icon: FolderKanban,    label: 'My Projects',     to: '/projects' },
   { icon: CheckSquare,     label: 'My Tasks',        to: '/tasks' },
+  { icon: Timer,           label: 'My Timesheets',   to: '/timesheets' },
   { icon: User,            label: 'My Profile',      to: '/profile' },
   { icon: Bell,            label: 'Notifications',   to: '/notifications', badge: 3 },
 ];
@@ -30,13 +34,18 @@ const EMPLOYEE_NAV = [
 const SUPERVISOR_NAV = [
   { icon: LayoutDashboard, label: 'Dashboard',           to: '/dashboard' },
   { icon: CalendarDays,    label: 'Team Leave Approvals', to: '/leave' },
-  { icon: User,            label: 'My Profile',           to: '/profile' },
-  { icon: Bell,            label: 'Notifications',        to: '/notifications', badge: 2 },
+  { icon: CalendarDays,    label: 'Apply Leave',         to: '/my-leave', badge: 'Apply' },
+  { icon: Clock,           label: 'Attendance Review',   to: '/attendance' },
+  { icon: FolderKanban,    label: 'Projects',            to: '/projects' },
+  { icon: CheckSquare,     label: 'Tasks',               to: '/tasks' },
+  { icon: Timer,           label: 'Timesheets Signoff',  to: '/timesheets' },
+  { icon: User,            label: 'My Profile',          to: '/profile' },
+  { icon: Bell,            label: 'Notifications',       to: '/notifications', badge: 2 },
 ];
 
 const ADMIN_NAV = [
   { icon: LayoutDashboard, label: 'Dashboard',        to: '/dashboard' },
-  { icon: Users,           label: 'Employees',        to: '/employees' },
+  { icon: Users,           label: 'Employees',        to: '/masters/employees' },
   { icon: Clock,           label: 'Attendance',       to: '/attendance' },
   { icon: CalendarDays,    label: 'Leave Management', to: '/leave' },
   { icon: FolderKanban,    label: 'Projects',         to: '/projects' },
@@ -47,14 +56,18 @@ const ADMIN_NAV = [
   {
     icon: BookOpen, label: 'Masters', to: '/masters',
     children: [
+      { icon: Building2,    label: 'Tenant Master',      to: '/masters/tenants' },
       { icon: Users,        label: 'Employee Master',    to: '/masters/employees' },
       { icon: Building2,    label: 'Department Master',  to: '/masters/departments' },
+      { icon: Layers,       label: 'Teams Master',       to: '/masters/teams' },
       { icon: Briefcase,    label: 'Designation Master', to: '/masters/designations' },
       { icon: Globe,        label: 'Branch / Location',  to: '/masters/branches' },
-      { icon: BarChart3,    label: 'MIS Reports Config', to: '/masters/reports-config' },
+      { icon: Users,        label: 'Customer Master',    to: '/masters/customers' },
+      { icon: CalendarDays, label: 'Holiday Calendar',   to: '/masters/holidays' },
       { icon: CalendarDays, label: 'Leave Policy',       to: '/masters/leave-policy' },
       { icon: FileText,     label: 'Document Types',     to: '/masters/documents' },
       { icon: Shield,       label: 'Roles & Permissions',to: '/masters/roles' },
+      { icon: BarChart3,    label: 'MIS Reports Config', to: '/masters/reports-config' },
     ]
   },
   { icon: Settings, label: 'Settings', to: '/settings' },
@@ -110,14 +123,14 @@ export default function Sidebar({ collapsed }) {
 
   // ─── Handle click on a nav item — block out-of-scope items ───
   const handleNavClick = (e, item) => {
-    if (!isInScope(item.to)) {
+    if (!isInScope(item.to, currentUser?.role)) {
       e.preventDefault();
       triggerPlannedFeatureModal(item.label);
     }
   };
 
   const handleSubClick = (e, child) => {
-    if (!isInScope(child.to)) {
+    if (!isInScope(child.to, currentUser?.role)) {
       e.preventDefault();
       triggerPlannedFeatureModal(child.label);
     }
@@ -172,7 +185,7 @@ export default function Sidebar({ collapsed }) {
                 {!collapsed && open && (
                   <div className="sidebar__submenu">
                     {item.children.map(child => {
-                      const inScope = isInScope(child.to);
+                      const inScope = isInScope(child.to, currentUser?.role);
                       return inScope ? (
                         <NavLink
                           key={child.to}
@@ -204,7 +217,7 @@ export default function Sidebar({ collapsed }) {
             );
           }
 
-          const inScope = isInScope(item.to);
+          const inScope = isInScope(item.to, currentUser?.role);
 
           if (inScope) {
             return (

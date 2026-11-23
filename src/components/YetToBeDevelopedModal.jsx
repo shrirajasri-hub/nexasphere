@@ -57,7 +57,7 @@ export default function YetToBeDevelopedModal() {
 
         <div className="dev-modal-badge">
           <Clock size={13} />
-          <span>Development Roadmap · Scope Control</span>
+          <span>Under Development · Coming Soon</span>
         </div>
 
         <div className="dev-modal-icon-wrap">
@@ -65,17 +65,17 @@ export default function YetToBeDevelopedModal() {
         </div>
 
         <h3 id="dev-modal-title" className="dev-modal-title">
-          Yet to be developed
+          Page Under Development
         </h3>
 
         {featureName && (
           <div className="dev-modal-feature-pill">
-            <span>Feature:</span> <strong>{featureName}</strong>
+            <span>Module:</span> <strong>{featureName}</strong>
           </div>
         )}
 
         <p className="dev-modal-desc">
-          This feature is planned for an upcoming development phase. Please check back later.
+          This module is currently under development and will be enabled in an upcoming release. Please check back later.
         </p>
 
         <div className="dev-modal-actions">

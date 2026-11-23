@@ -125,7 +125,7 @@ export default function Deliverables() {
           <table className="dl-table">
             <thead>
               <tr>
-                <th>Project Task</th>{!isEmployee && <th>Owner</th>}<th>Project</th><th>Due</th>
+                <th>Project task</th>{!isEmployee && <th>Owner</th>}<th>Project</th><th>Due</th>
                 <th>Priority</th><th>Progress</th><th>Status</th><th>Action</th>
               </tr>
             </thead>

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 
 // Employees that have a full profile dossier (see pages/EmployeeProfile.jsx)
@@ -32,8 +32,24 @@ const STATUS_COLORS = {
   Terminated: { color: '#ef4444', bg: '#fef2f2', border: '#fecaca' },
 };
 
+// Format ISO/Date string into dd/mm/yy format
+const formatDateDDMMYY = (dateStr) => {
+  if (!dateStr) return '—';
+  const parts = String(dateStr).trim().split('-');
+  if (parts.length === 3 && parts[0].length === 4) {
+    const [year, month, day] = parts;
+    return `${day.padStart(2, '0')}/${month.padStart(2, '0')}/${year.slice(-2)}`;
+  }
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return dateStr;
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yy = String(d.getFullYear()).slice(-2);
+  return `${dd}/${mm}/${yy}`;
+};
+
 const TABLE_COLUMNS = [
-  'Emp ID', 'Employee Name', 'Designation', 'Department', 'Branch', 'Date of Join', 'Status', 'Actions'
+  'Employee no', 'Employee name | email', 'Designation', 'Department', 'Date of joining', 'Status', 'Actions'
 ];
 
 /* ─ Department filter options ─ */
@@ -134,7 +150,11 @@ export default function EmployeeMaster() {
 
   // Open Add Form
   const openAdd = () => {
-    const nextNum = employees.length + 101;
+    const maxNum = employees.reduce((max, emp) => {
+      const num = parseInt((emp.id || '').replace(/\D/g, ''), 10);
+      return !isNaN(num) && num > max ? num : max;
+    }, 0);
+    const nextNum = maxNum > 0 ? maxNum + 1 : employees.length + 101;
     const generatedId = `EMP00${nextNum}`;
     setFormData({ ...DEFAULT_FORM_DATA, id: generatedId });
     setFormErrors({});
@@ -172,13 +192,23 @@ export default function EmployeeMaster() {
     if (!formData.department) errors.department = 'Department is required';
     if (!formData.doj) errors.doj = 'Date of Joining is required';
     if (!formData.workEmail.trim()) errors.workEmail = 'Work Email is required';
+    if (!formData.phone.trim()) errors.phone = 'Mobile Phone Number is required';
+
+    // Bank & Statutory mandatory fields
+    if (!formData.bankName.trim()) errors.bankName = 'Bank Name is required';
+    if (!formData.accountNumber.trim()) errors.accountNumber = 'Account Number is required';
+    if (!formData.ifscCode.trim()) errors.ifscCode = 'IFSC Code is required';
+    if (!formData.accountType) errors.accountType = 'Account Type is required';
+    if (!formData.panNumber.trim()) errors.panNumber = 'PAN Card Number is required';
+    if (!formData.uanNumber.trim()) errors.uanNumber = 'UAN / PF Number is required';
 
     if (Object.keys(errors).length > 0) {
       setFormErrors(errors);
       // Switch to tab with error
       if (errors.firstName || errors.lastName) setFormTab('personal');
       else if (errors.designation || errors.department || errors.doj) setFormTab('employment');
-      else if (errors.workEmail) setFormTab('contact');
+      else if (errors.workEmail || errors.phone) setFormTab('contact');
+      else if (errors.bankName || errors.accountNumber || errors.ifscCode || errors.accountType || errors.panNumber || errors.uanNumber) setFormTab('bank');
       return;
     }
 
@@ -221,19 +251,28 @@ export default function EmployeeMaster() {
     setConfirmPermanent(false);
   };
 
-  // Filter Employees
-  const filteredEmployees = employees.filter(e => {
-    const q = searchQ.toLowerCase();
-    const matchSearch = searchQ === '' ||
-      e.fullName.toLowerCase().includes(q) ||
-      e.id.toLowerCase().includes(q) ||
-      e.designation.toLowerCase().includes(q) ||
-      e.department.toLowerCase().includes(q) ||
-      (e.workEmail && e.workEmail.toLowerCase().includes(q));
-    const matchDept = dept === 'All Departments' || e.department === dept;
-    const matchStatus = status === 'All Status' || e.status === status;
-    return matchSearch && matchDept && matchStatus;
-  });
+  // Filter & Order Employees: Latest employee number on top
+  const filteredEmployees = employees
+    .filter(e => {
+      const q = searchQ.toLowerCase();
+      const matchSearch = searchQ === '' ||
+        e.fullName.toLowerCase().includes(q) ||
+        e.id.toLowerCase().includes(q) ||
+        e.designation.toLowerCase().includes(q) ||
+        e.department.toLowerCase().includes(q) ||
+        (e.workEmail && e.workEmail.toLowerCase().includes(q));
+      const matchDept = dept === 'All Departments' || e.department === dept;
+      const matchStatus = status === 'All Status' || e.status === status;
+      return matchSearch && matchDept && matchStatus;
+    })
+    .sort((a, b) => {
+      const numA = parseInt((a.id || '').replace(/\D/g, ''), 10);
+      const numB = parseInt((b.id || '').replace(/\D/g, ''), 10);
+      if (!isNaN(numA) && !isNaN(numB) && numA !== numB) {
+        return numB - numA;
+      }
+      return (b.id || '').localeCompare(a.id || '', undefined, { numeric: true, sensitivity: 'base' });
+    });
 
   // Dynamic Statistics
   const totalCount     = employees.length;
@@ -451,8 +490,7 @@ export default function EmployeeMaster() {
                       <td>
                         <span className="emp-dept-pill">{emp.department}</span>
                       </td>
-                      <td>{emp.branch || 'Headquarters'}</td>
-                      <td>{emp.doj || '—'}</td>
+                      <td>{formatDateDDMMYY(emp.doj)}</td>
                       <td>
                         <span
                           className="status-pill"
@@ -634,7 +672,7 @@ export default function EmployeeMaster() {
                   <p className="emp-view-desig">
                     {viewingEmployee.designation} • <span className="emp-view-dept">{viewingEmployee.department}</span>
                   </p>
-                  <p className="emp-view-id">Employee ID: <strong>{viewingEmployee.id}</strong></p>
+                  <p className="emp-view-id">Employee No: <strong>{viewingEmployee.id}</strong></p>
                 </div>
               </div>
               <div className="emp-view-header__actions">
@@ -673,7 +711,7 @@ export default function EmployeeMaster() {
                   </div>
                   <div className="emp-view-field">
                     <span className="label">Date of Joining</span>
-                    <span className="val">{viewingEmployee.doj || '—'}</span>
+                    <span className="val">{formatDateDDMMYY(viewingEmployee.doj)}</span>
                   </div>
                   <div className="emp-view-field">
                     <span className="label">Reporting Manager</span>
@@ -895,12 +933,14 @@ export default function EmployeeMaster() {
                 </div>
                 <div className="emp-form-banner__ids">
                   <div className="emp-form-field emp-form-field--inline">
-                    <label>Employee ID <span className="req">*</span></label>
+                    <label>Employee No <span className="req">*</span></label>
                     <input
                       type="text"
-                      className="emp-input"
+                      className="emp-input emp-input--disabled"
                       value={formData.id}
-                      onChange={e => updateField('id', e.target.value)}
+                      disabled
+                      readOnly
+                      title="Employee No is auto-generated (auto inc)"
                     />
                   </div>
                   <div className="emp-form-field emp-form-field--inline">
@@ -957,6 +997,7 @@ export default function EmployeeMaster() {
                     formData={formData}
                     updateField={updateField}
                     formErrors={formErrors}
+                    employees={employees}
                   />
                 )}
                 {formTab === 'contact' && (
@@ -970,6 +1011,7 @@ export default function EmployeeMaster() {
                   <BankTab
                     formData={formData}
                     updateField={updateField}
+                    formErrors={formErrors}
                   />
                 )}
                 {formTab === 'documents' && <DocumentsTab />}
@@ -1107,7 +1149,86 @@ function PersonalInfoTab({ formData, updateField, formErrors }) {
   );
 }
 
-function EmploymentTab({ formData, updateField, formErrors }) {
+function EmploymentTab({ formData, updateField, formErrors, employees = [] }) {
+  // Available designations retrieved dynamically
+  const designationsList = useMemo(() => {
+    const baseList = [
+      'Senior Lead Enterprise Architect',
+      'Senior Lead Architect',
+      'Senior Software Development Engineer',
+      'Associate Systems Engineer',
+      'Lead Product Experience Designer',
+      'Senior Product Designer',
+      'Plant Operations & Assembly Manager',
+      'Plant Maintenance Engineer',
+      'Robotics & Automation Lead',
+      'Quality Automation Lead Specialist',
+      'QA Validation Specialist',
+      'Associate Vice President / Director',
+      'HR Operations Lead',
+      'HR Manager',
+      'Engineering Lead',
+      'Product Manager',
+      'DevOps & Cloud Engineer',
+      'Full Stack Developer',
+      'Business Analyst'
+    ];
+
+    try {
+      const saved = localStorage.getItem('nexa_designations_master');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          parsed.forEach(d => {
+            if (d.title && !baseList.includes(d.title)) {
+              baseList.push(d.title);
+            }
+          });
+        }
+      }
+    } catch {}
+
+    employees.forEach(emp => {
+      if (emp.designation && !baseList.includes(emp.designation)) {
+        baseList.push(emp.designation);
+      }
+    });
+
+    if (formData.designation && !baseList.includes(formData.designation)) {
+      baseList.push(formData.designation);
+    }
+
+    return baseList.sort((a, b) => a.localeCompare(b));
+  }, [employees, formData.designation]);
+
+  // Available reporting managers
+  const managersList = useMemo(() => {
+    const defaultLeaders = [
+      'Vikram Malhotra (VP Tech)',
+      'Sarah Jenkins (Director of HR)',
+      'Rajesh Menon (VP Operations)',
+      'Anita Desai (Head of Quality)',
+      'Siddharth Roy (Engineering Director)'
+    ];
+
+    const list = [...defaultLeaders];
+
+    employees.forEach(emp => {
+      if (emp.id !== formData.id && emp.fullName) {
+        const label = `${emp.fullName} (${emp.designation || emp.role || 'Employee'})`;
+        if (!list.includes(label) && !list.includes(emp.fullName)) {
+          list.push(label);
+        }
+      }
+    });
+
+    if (formData.reportingManager && !list.includes(formData.reportingManager)) {
+      list.push(formData.reportingManager);
+    }
+
+    return list;
+  }, [employees, formData.id, formData.reportingManager]);
+
   return (
     <div>
       <FormSection title="Position & Organization">
@@ -1123,12 +1244,16 @@ function EmploymentTab({ formData, updateField, formErrors }) {
           </select>
         </Field>
         <Field label="Designation / Job Title" required error={formErrors.designation}>
-          <input
+          <select
             className={`emp-input ${formErrors.designation ? 'input-error' : ''}`}
-            placeholder="e.g. Senior Software Engineer"
             value={formData.designation}
             onChange={e => updateField('designation', e.target.value)}
-          />
+          >
+            <option value="">Select Designation</option>
+            {designationsList.map(desig => (
+              <option key={desig} value={desig}>{desig}</option>
+            ))}
+          </select>
         </Field>
         <Field label="Branch / Location">
           <select
@@ -1143,12 +1268,16 @@ function EmploymentTab({ formData, updateField, formErrors }) {
           </select>
         </Field>
         <Field label="Reporting Manager">
-          <input
+          <select
             className="emp-input"
-            placeholder="e.g. Sarah Jenkins"
             value={formData.reportingManager}
             onChange={e => updateField('reportingManager', e.target.value)}
-          />
+          >
+            <option value="">Select Reporting Manager (or None)</option>
+            {managersList.map(mgr => (
+              <option key={mgr} value={mgr}>{mgr}</option>
+            ))}
+          </select>
         </Field>
       </FormSection>
     </div>
@@ -1168,9 +1297,9 @@ function ContactTab({ formData, updateField, formErrors }) {
             onChange={e => updateField('workEmail', e.target.value)}
           />
         </Field>
-        <Field label="Mobile Phone Number">
+        <Field label="Mobile Phone Number" required error={formErrors.phone}>
           <input
-            className="emp-input"
+            className={`emp-input ${formErrors.phone ? 'input-error' : ''}`}
             type="tel"
             placeholder="+91 XXXXX XXXXX"
             value={formData.phone}
@@ -1199,60 +1328,60 @@ function ContactTab({ formData, updateField, formErrors }) {
   );
 }
 
-function BankTab({ formData, updateField }) {
+function BankTab({ formData, updateField, formErrors = {} }) {
   return (
     <div>
       <FormSection title="Bank Details">
-        <Field label="Bank Name">
+        <Field label="Bank Name" required error={formErrors.bankName}>
           <input
-            className="emp-input"
+            className={`emp-input ${formErrors.bankName ? 'input-error' : ''}`}
             placeholder="e.g. HDFC Bank, SBI, ICICI"
             value={formData.bankName}
             onChange={e => updateField('bankName', e.target.value)}
           />
         </Field>
-        <Field label="Account Number">
+        <Field label="Account Number" required error={formErrors.accountNumber}>
           <input
-            className="emp-input"
+            className={`emp-input ${formErrors.accountNumber ? 'input-error' : ''}`}
             placeholder="Account number"
             value={formData.accountNumber}
             onChange={e => updateField('accountNumber', e.target.value)}
           />
         </Field>
-        <Field label="IFSC Code">
+        <Field label="IFSC Code" required error={formErrors.ifscCode}>
           <input
-            className="emp-input"
+            className={`emp-input ${formErrors.ifscCode ? 'input-error' : ''}`}
             placeholder="IFSC Code"
             style={{ textTransform: 'uppercase' }}
             value={formData.ifscCode}
             onChange={e => updateField('ifscCode', e.target.value)}
           />
         </Field>
-        <Field label="Account Type">
+        <Field label="Account Type" required error={formErrors.accountType}>
           <select
-            className="emp-input"
+            className={`emp-input ${formErrors.accountType ? 'input-error' : ''}`}
             value={formData.accountType}
             onChange={e => updateField('accountType', e.target.value)}
           >
-            <option>Savings</option>
-            <option>Current</option>
+            <option value="Savings">Savings</option>
+            <option value="Current">Current</option>
           </select>
         </Field>
       </FormSection>
 
       <FormSection title="Statutory Identifiers">
-        <Field label="PAN Card Number">
+        <Field label="PAN Card Number" required error={formErrors.panNumber}>
           <input
-            className="emp-input"
+            className={`emp-input ${formErrors.panNumber ? 'input-error' : ''}`}
             placeholder="PAN Number"
             style={{ textTransform: 'uppercase' }}
             value={formData.panNumber}
             onChange={e => updateField('panNumber', e.target.value)}
           />
         </Field>
-        <Field label="UAN / PF Number">
+        <Field label="UAN / PF Number" required error={formErrors.uanNumber}>
           <input
-            className="emp-input"
+            className={`emp-input ${formErrors.uanNumber ? 'input-error' : ''}`}
             placeholder="UAN Number"
             value={formData.uanNumber}
             onChange={e => updateField('uanNumber', e.target.value)}

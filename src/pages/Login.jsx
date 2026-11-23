@@ -100,7 +100,13 @@ export default function Login() {
     }));
     setTimeout(() => {
       setLoading(false);
-      navigate('/dashboard');
+      if (selectedRole.role === 'hr' || selectedRole.role === 'admin') {
+        navigate('/masters/employees');
+      } else if (selectedRole.role === 'employee' || selectedRole.role === 'supervisor') {
+        navigate('/leave');
+      } else {
+        navigate('/dashboard');
+      }
     }, 300);
   };
 

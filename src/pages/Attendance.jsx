@@ -278,8 +278,8 @@ export default function Attendance() {
                 <th>Employee</th>
                 <th>Department</th>
                 <th>Check-in</th>
-                <th>Attendance Status</th>
-                <th>Intake Notes</th>
+                <th>Attendance status</th>
+                <th>Intake notes</th>
               </tr>
             </thead>
             <tbody>

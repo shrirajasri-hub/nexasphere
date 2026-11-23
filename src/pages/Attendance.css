@@ -119,7 +119,7 @@
 
 .att-scroll { max-height: 420px; overflow: auto; }
 .att-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.att-table th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .4px; color: #64748b;
+.att-table th { text-align: left; font-size: 11.5px; text-transform: none; letter-spacing: .4px; color: #64748b;
   background: #f8fafc; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; white-space: nowrap; }
 .att-table td { padding: 11px 12px; border-bottom: 1px solid #f1f5f9; color: #334155; white-space: nowrap; }
 .att-empty { text-align: center; color: #94a3b8; }

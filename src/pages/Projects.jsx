@@ -547,7 +547,7 @@ export default function Projects() {
                     <th>Lead</th>
                     <th>Milestones</th>
                     <th>Tasks</th>
-                    <th>Due Date</th>
+                    <th>Due date</th>
                     <th>Progress</th>
                     <th>Health</th>
                     <th>Actions</th>
