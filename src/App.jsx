@@ -23,6 +23,7 @@ function App() {
           <Route path="/masters/employees" element={<EmployeeMaster />} />
           <Route path="/leave" element={<LeaveManagement key="leave-main" />} />
           <Route path="/my-leave" element={<LeaveManagement key="leave-personal" personalMode />} />
+          <Route path="/on-behalf-leave" element={<LeaveManagement key="leave-on-behalf" onBehalfMode />} />
 
           {/* Under Development Pages (Hidden until later phases) */}
           <Route path="/dashboard" element={<UnderDevelopment pageName="Dashboard" />} />

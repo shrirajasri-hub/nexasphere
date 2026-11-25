@@ -12,10 +12,12 @@ import { useTheme } from '../context/ThemeContext';
 import { triggerPlannedFeatureModal } from './YetToBeDevelopedModal';
 import './Sidebar.css';
 
-// ─── Scope Control: Only 3 active modules enabled (Employee Master in HR, Apply Leave in Employee, Approve Leave in Supervisor) ───
+// ─── Scope Control: Only active modules enabled (Employee Master in HR, Apply Leave in Employee, Approve/Apply/On Behalf Of Leave in Supervisor) ───
 const isInScope = (path, role) => {
   if (role === 'employee') return path === '/leave';
-  if (role === 'supervisor' || role === 'manager') return path === '/leave' || path === '/my-leave';
+  if (role === 'supervisor' || role === 'manager') {
+    return path === '/leave' || path === '/my-leave' || path === '/on-behalf-leave';
+  }
   // HR / Admin
   return path === '/masters/employees' || path === '/employees';
 };
@@ -35,6 +37,7 @@ const SUPERVISOR_NAV = [
   { icon: LayoutDashboard, label: 'Dashboard',           to: '/dashboard' },
   { icon: CalendarDays,    label: 'Team Leave Approvals', to: '/leave' },
   { icon: CalendarDays,    label: 'Apply Leave',         to: '/my-leave', badge: 'Apply' },
+  { icon: UserCheck,       label: 'On Behalf Of Leave',  to: '/on-behalf-leave' },
   { icon: Clock,           label: 'Attendance Review',   to: '/attendance' },
   { icon: FolderKanban,    label: 'Projects',            to: '/projects' },
   { icon: CheckSquare,     label: 'Tasks',               to: '/tasks' },

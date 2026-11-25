@@ -5,8 +5,9 @@ import {
   UploadCloud, Paperclip, Trash2, CheckCircle2,
   Clock, User, X, Volume2, Sparkles, Eye,
   PhoneCall, FileCheck2, AlertTriangle, Lock, ShieldAlert,
-  ArrowLeft, Edit2
+  ArrowLeft, Edit2, UserCheck
 } from 'lucide-react';
+import { getStoredEmployees } from '../utils/employeeStore';
 import { triggerPlannedFeatureModal } from '../components/YetToBeDevelopedModal';
 import './LeaveManagement.css';
 
@@ -31,6 +32,31 @@ const getPrefilledEmployeeInfo = (user) => {
     dept: user?.dept || matched?.dept || 'Design & UX',
     manager: matched?.manager || (isSup ? 'Sarah Jenkins (Platform Super Admin)' : 'Vikram Malhotra (VP Tech)'),
   };
+};
+
+const formatDateDDMMYY = (dateStr) => {
+  if (!dateStr) return '—';
+  const parts = String(dateStr).trim().split('-');
+  if (parts.length === 3 && parts[0].length === 4) {
+    const [year, month, day] = parts;
+    return `${day.padStart(2, '0')}/${month.padStart(2, '0')}/${year.slice(-2)}`;
+  }
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return dateStr;
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yy = String(d.getFullYear()).slice(-2);
+  return `${dd}/${mm}/${yy}`;
+};
+
+const formatLeaveRangeDDMMYY = (req) => {
+  if (req?.fromDate && req?.toDate) {
+    const f = formatDateDDMMYY(req.fromDate);
+    const t = formatDateDDMMYY(req.toDate);
+    return f === t ? f : `${f} - ${t}`;
+  }
+  if (req?.fromDate) return formatDateDDMMYY(req.fromDate);
+  return req?.dates || '—';
 };
 
 // Helper to determine if a leave request belongs to an employee reporting to the given supervisor
@@ -144,7 +170,7 @@ const PRESET_REASONS = [
   'Dental Procedure Recovery'
 ];
 
-export default function LeaveManagement({ personalMode = false }) {
+export default function LeaveManagement({ personalMode = false, onBehalfMode = false }) {
   const [currentUser, setCurrentUser] = useState(() => {
     try {
       const saved = localStorage.getItem('nexa_auth');
@@ -462,43 +488,83 @@ export default function LeaveManagement({ personalMode = false }) {
     }
 
     setFormErrors({});
+    const todayStr = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    const formattedDates = fromDate === toDate ? fromDate : `${fromDate} to ${toDate}`;
 
-    // Create New Request
-    const newReq = {
-      id: `LR-2026-${Math.floor(100 + Math.random() * 900)}`,
-      employeeName,
-      empId: employeeId,
-      department,
-      leaveType,
-      duration: durationMode,
-      dates: fromDate === toDate ? fromDate : `${fromDate} to ${toDate}`,
-      days: calculatedDays,
-      reason,
-      manager: reportingManager,
-      handoverTo,
-      emergencyPhone,
-      fromDate,
-      toDate,
-      attachmentName: attachment ? attachment.name : null,
-      attachmentSize: attachment ? attachment.size : null,
-      status: 'Pending Approval',
-      submittedOn: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-      regularised: true
-    };
+    if (regularisingRequest) {
+      // Regularise existing blocked leave request in-place
+      const updated = submittedRequests.map(r => {
+        if (r.id === regularisingRequest.id) {
+          return {
+            ...r,
+            leaveType,
+            duration: durationMode,
+            dates: formattedDates,
+            fromDate,
+            toDate,
+            days: calculatedDays,
+            reason: reason.trim(),
+            handoverTo,
+            emergencyPhone,
+            attachmentName: attachment ? attachment.name : (r.attachmentName || null),
+            attachmentSize: attachment ? attachment.size : (r.attachmentSize || null),
+            status: 'Approved (Regularised)',
+            regularised: true,
+            regularisedOn: todayStr,
+          };
+        }
+        return r;
+      });
+      persistRequests(updated);
 
-    persistRequests([newReq, ...submittedRequests]);
+      setBalances(prev => prev.map(b => {
+        if (leaveType.toLowerCase().includes(b.id)) {
+          return { ...b, used: Math.min(b.allocated, b.used + calculatedDays) };
+        }
+        return b;
+      }));
 
-    // Update balance preview
-    setBalances(prev => prev.map(b => {
-      if (leaveType.toLowerCase().includes(b.id)) {
-        return { ...b, used: Math.min(b.allocated, b.used + calculatedDays) };
-      }
-      return b;
-    }));
+      setToastMessage(`Leave request ${regularisingRequest.id} regularised and submitted successfully!`);
+      setTimeout(() => setToastMessage(''), 5000);
+      setRegularisingRequest(null);
+    } else {
+      // Create New Request
+      const newReq = {
+        id: `LR-2026-${Math.floor(100 + Math.random() * 900)}`,
+        employeeName,
+        empId: employeeId,
+        department,
+        leaveType,
+        duration: durationMode,
+        dates: formattedDates,
+        days: calculatedDays,
+        reason,
+        manager: reportingManager,
+        handoverTo,
+        emergencyPhone,
+        fromDate,
+        toDate,
+        attachmentName: attachment ? attachment.name : null,
+        attachmentSize: attachment ? attachment.size : null,
+        status: 'Pending Approval',
+        submittedOn: todayStr,
+        regularised: true
+      };
 
-    // Trigger toast notification
-    setToastMessage(`Leave request ${newReq.id} submitted successfully! Handed over to ${handoverTo}.`);
-    setTimeout(() => setToastMessage(''), 5000);
+      persistRequests([newReq, ...submittedRequests]);
+
+      // Update balance preview
+      setBalances(prev => prev.map(b => {
+        if (leaveType.toLowerCase().includes(b.id)) {
+          return { ...b, used: Math.min(b.allocated, b.used + calculatedDays) };
+        }
+        return b;
+      }));
+
+      // Trigger toast notification
+      setToastMessage(`Leave request ${newReq.id} submitted successfully! Handed over to ${handoverTo}.`);
+      setTimeout(() => setToastMessage(''), 5000);
+    }
 
     // Reset Form Fields
     setReason('');
@@ -548,52 +614,120 @@ export default function LeaveManagement({ personalMode = false }) {
     setTimeout(() => setToastMessage(''), 3500);
   };
 
+  // Build employee list for On Behalf Of dropdown (Employee Master + preset staff, excluding self)
+  const onBehalfEmployeeOptions = (() => {
+    const map = new Map();
+    ALL_STAFF_MEMBERS.forEach(s => {
+      if (s.empId !== currentUser?.empId) {
+        map.set(s.empId, s);
+      }
+    });
+    try {
+      const stored = getStoredEmployees();
+      if (Array.isArray(stored)) {
+        stored.forEach(emp => {
+          if (emp.id && emp.id !== currentUser?.empId && !map.has(emp.id)) {
+            map.set(emp.id, {
+              empId: emp.id,
+              name: emp.fullName || `${emp.firstName || ''} ${emp.lastName || ''}`.trim(),
+              dept: emp.department || 'General',
+              manager: emp.reportingManager || currentUser?.name || 'Reporting Manager',
+            });
+          }
+        });
+      }
+    } catch {
+      // ignore
+    }
+    return Array.from(map.values());
+  })();
+
+  const selectedOnBehalfStaff =
+    onBehalfEmployeeOptions.find(s => s.empId === blockEmpId) || onBehalfEmployeeOptions[0] || ALL_STAFF_MEMBERS[0];
+
+  const calculateBlockDays = () => {
+    if (!blockFromDate || !blockToDate) return 0;
+    const start = new Date(blockFromDate);
+    const end = new Date(blockToDate);
+    if (isNaN(start.getTime()) || isNaN(end.getTime()) || end < start) return 0;
+    if (blockDuration.includes('Half')) return 0.5;
+    return Math.ceil(Math.abs(end - start) / (1000 * 60 * 60 * 24)) + 1;
+  };
+
   // ─── Manager On-Behalf Emergency Leave Blocking Handler ───
   const handleManagerBlockLeave = (e) => {
     e.preventDefault();
-    const staff = ALL_STAFF_MEMBERS.find(s => s.empId === blockEmpId) || ALL_STAFF_MEMBERS[0];
-    const start = new Date(blockFromDate);
-    const end = new Date(blockToDate);
-    const diff = Math.ceil(Math.abs(end - start) / (1000 * 60 * 60 * 24)) + 1;
-    const daysCount = blockDuration.includes('Half') ? 0.5 : (isNaN(diff) ? 1 : diff);
+    const staff = selectedOnBehalfStaff;
+    const daysCount = calculateBlockDays() || 1;
+    const todayStr = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    const roleLabel =
+      currentUser?.role === 'supervisor' || currentUser?.role === 'manager'
+        ? 'Supervisor'
+        : currentUser?.role === 'hr'
+        ? 'HR'
+        : 'Admin';
 
     const newBlockedReq = {
       id: `LR-2026-BLK${Math.floor(100 + Math.random() * 900)}`,
       employeeName: staff.name,
       empId: staff.empId,
       department: staff.dept,
-      leaveType: blockLeaveType,
+      leaveType: 'Pending Employee Selection',
       duration: blockDuration,
       dates: blockFromDate === blockToDate ? blockFromDate : `${blockFromDate} to ${blockToDate}`,
       fromDate: blockFromDate,
       toDate: blockToDate,
       days: daysCount,
-      reason: `[Emergency Call Intake]: ${blockNote}`,
+      reason: `[On Behalf Of Intake]: ${blockNote}`,
       manager: currentUser.name || staff.manager || 'Reporting Manager',
       handoverTo: 'Pending Employee Regularisation',
       emergencyPhone: 'Reported via Phone Call',
       attachmentName: null,
       attachmentSize: null,
       status: 'Dates Blocked (Pending Regularisation)',
+      submittedOn: todayStr,
       isManagerBlocked: true,
+      appliedOnBehalf: true,
+      appliedByName: currentUser.name || 'Reporting Manager',
+      appliedByRole: roleLabel,
+      appliedById: currentUser.empId || 'EMP-1002',
       blockedBy: currentUser.name || 'Reporting Manager',
-      blockedOn: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+      blockedOn: todayStr,
       regularised: false
     };
 
     persistRequests([newBlockedReq, ...submittedRequests]);
     setShowBlockModal(false);
-    setToastMessage(`Emergency leave dates successfully blocked for ${staff.name} (${staff.empId})! The employee will be prompted to regularise upon returning to office.`);
+    setBlockNote('');
+    setToastMessage(`Leave submitted on behalf of ${staff.name} (${staff.empId}) by ${newBlockedReq.appliedByName} (${roleLabel}). The employee will be prompted to regularise upon returning.`);
     setTimeout(() => setToastMessage(''), 6000);
   };
 
-  // ─── Employee Regularisation Handlers ───
+  // ─── Employee Regularisation Handlers (Opens Apply Leave form with prefilled data) ───
   const handleOpenRegularise = (req) => {
     setRegularisingRequest(req);
-    setRegReason('');
-    setRegHandover('Arun Kumar');
-    setRegEmergencyPhone('+91 98450 67890');
-    setRegAttachment(null);
+    setLeaveType(
+      req.leaveType && req.leaveType !== 'Pending Employee Selection'
+        ? req.leaveType
+        : ''
+    );
+    setDurationMode(req.duration || 'Full Day');
+    setFromDate(req.fromDate || '');
+    setToDate(req.toDate || '');
+    setReason('');
+    setHandoverTo(
+      req.handoverTo && req.handoverTo !== 'Pending Employee Regularisation'
+        ? req.handoverTo
+        : ''
+    );
+    setEmergencyPhone(
+      req.emergencyPhone && req.emergencyPhone !== 'Reported via Phone Call'
+        ? req.emergencyPhone
+        : ''
+    );
+    setAttachment(null);
+    setFormErrors({});
+    setShowApplyForm(true);
   };
 
   const handleRegFileChange = (e) => {
@@ -825,7 +959,9 @@ export default function LeaveManagement({ personalMode = false }) {
       <div className="leave-header">
         <div>
           <h1 className="leave-title">
-            {showApplyForm
+            {onBehalfMode
+              ? 'On Behalf Of Leave'
+              : showApplyForm
               ? 'Apply for Leave'
               : isSupervisor
               ? 'Supervisor Leave Approvals & Team Oversight'
@@ -833,7 +969,9 @@ export default function LeaveManagement({ personalMode = false }) {
             }
           </h1>
           <p className="leave-sub">
-            {showApplyForm
+            {onBehalfMode
+              ? `Record emergency or unplanned leave on behalf of team members under ${currentUser?.name || 'your supervision'}`
+              : showApplyForm
               ? 'Complete the form below to submit a new leave request application'
               : isSupervisor
               ? `Review, approve and track leave requests for direct reports under ${currentUser?.name || 'your supervision'}`
@@ -841,46 +979,308 @@ export default function LeaveManagement({ personalMode = false }) {
             }
           </p>
         </div>
-        <div className="leave-header-actions">
-          {showApplyForm ? (
-            <button
-              type="button"
-              className="leave-btn-outline"
-              onClick={() => setShowApplyForm(false)}
-            >
-              <ArrowLeft size={14} /> Back to Leave History
-            </button>
-          ) : (
-            <>
-              {!isEmployee && !isSupervisor && (
-                <button
-                  type="button"
-                  className="leave-btn-block-manager"
-                  onClick={() => setShowBlockModal(true)}
-                  title="Block leave dates on behalf of an employee who called with an emergency outside office premises"
-                >
-                  <PhoneCall size={14} /> Block Leave for Employee (Emergency Call)
-                </button>
-              )}
+        {!onBehalfMode && (
+          <div className="leave-header-actions">
+            {showApplyForm ? (
               <button
                 type="button"
                 className="leave-btn-outline"
-                onClick={() => triggerPlannedFeatureModal('Export Leave Policy & Reports')}
+                onClick={() => { setShowApplyForm(false); setRegularisingRequest(null); }}
               >
-                <Download size={14} /> Export Policy
+                <ArrowLeft size={14} /> Back to Leave History
               </button>
-              {!isSupervisor && (
-                <button className="leave-btn-primary" onClick={() => setShowApplyForm(true)}>
-                  <Plus size={15} /> Apply for Leave
+            ) : (
+              <>
+                {!isEmployee && !isSupervisor && (
+                  <button
+                    type="button"
+                    className="leave-btn-block-manager"
+                    onClick={() => setShowBlockModal(true)}
+                    title="Block leave dates on behalf of an employee who called with an emergency outside office premises"
+                  >
+                    <PhoneCall size={14} /> Block Leave for Employee (Emergency Call)
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="leave-btn-outline"
+                  onClick={() => triggerPlannedFeatureModal('Export Leave Policy & Reports')}
+                >
+                  <Download size={14} /> Export Policy
                 </button>
-              )}
-            </>
-          )}
-        </div>
+                {!isSupervisor && (
+                  <button className="leave-btn-primary" onClick={() => { setRegularisingRequest(null); setShowApplyForm(true); }}>
+                    <Plus size={15} /> Apply for Leave
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        )}
       </div>
 
+      {/* ─── Dedicated Supervisor On Behalf Of Leave Screen ─── */}
+      {onBehalfMode && (
+        <>
+          <div className="leave-apply-card">
+            <div className="leave-apply-header">
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <div className="leave-icon-badge" style={{ background: '#fffbeb', color: '#b45309' }}>
+                    <UserCheck size={18} />
+                  </div>
+                  <div>
+                    <h3 className="leave-apply-title">Apply / Block Leave On Behalf Of Employee</h3>
+                    <p className="leave-apply-sub">
+                      Dates are reserved immediately and tagged with your Supervisor audit trail. The employee will be prompted to regularise with proof upon returning.
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="leave-form-req-pill">
+                <span className="req-star">*</span> Required fields
+              </div>
+            </div>
+
+            <div className="leave-block-notice" style={{ marginBottom: 20 }}>
+              <ShieldAlert size={16} />
+              <span>
+                <strong>Audit Trail Active:</strong> This entry will be automatically recorded as submitted by{' '}
+                <strong>{currentUser?.name || 'Reporting Manager'} ({currentUser?.empId || 'EMP-1002'}) · Supervisor</strong>.
+              </span>
+            </div>
+
+            <form onSubmit={handleManagerBlockLeave}>
+              <div className="form-section-title">
+                <User size={14} /> 1. Employee & Submitted By Information
+              </div>
+              <div className="leave-form-grid">
+                <div className="leave-field">
+                  <label>Select Employee <span className="req-star">*</span></label>
+                  <select
+                    className="leave-input"
+                    value={blockEmpId}
+                    onChange={e => setBlockEmpId(e.target.value)}
+                    required
+                  >
+                    {onBehalfEmployeeOptions.map(staff => (
+                      <option key={staff.empId} value={staff.empId}>
+                        {staff.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="leave-field">
+                  <label>Employee No</label>
+                  <input
+                    type="text"
+                    className="leave-input"
+                    value={selectedOnBehalfStaff?.empId || ''}
+                    disabled
+                    readOnly
+                  />
+                </div>
+
+                <div className="leave-field">
+                  <label>Department</label>
+                  <input
+                    type="text"
+                    className="leave-input"
+                    value={selectedOnBehalfStaff?.dept || ''}
+                    disabled
+                    readOnly
+                  />
+                </div>
+
+                <div className="leave-field">
+                  <label>Submitted On Behalf By</label>
+                  <input
+                    type="text"
+                    className="leave-input"
+                    value={`${currentUser?.name || 'Reporting Manager'} (${currentUser?.empId || 'EMP-1002'}) · Supervisor`}
+                    disabled
+                    readOnly
+                  />
+                </div>
+              </div>
+
+              <div className="form-section-title">
+                <Clock size={14} /> 2. Leave Schedule & Duration
+              </div>
+              <div className="leave-form-grid">
+                <div className="leave-field">
+                  <label>Duration Mode <span className="req-star">*</span></label>
+                  <select
+                    className="leave-input"
+                    value={blockDuration}
+                    onChange={e => setBlockDuration(e.target.value)}
+                  >
+                    <option value="Full Day">Full Day</option>
+                    <option value="Half Day (First Half)">Half Day (First Half)</option>
+                    <option value="Half Day (Second Half)">Half Day (Second Half)</option>
+                  </select>
+                </div>
+
+                <div className="leave-field">
+                  <label>From Date <span className="req-star">*</span></label>
+                  <input
+                    type="date"
+                    className="leave-input"
+                    value={blockFromDate}
+                    onChange={e => setBlockFromDate(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="leave-field">
+                  <label>To Date <span className="req-star">*</span></label>
+                  <input
+                    type="date"
+                    className="leave-input"
+                    value={blockToDate}
+                    onChange={e => setBlockToDate(e.target.value)}
+                    required
+                  />
+                </div>
+              </div>
+
+              {calculateBlockDays() > 0 && (
+                <div style={{ margin: '10px 0 18px', fontSize: 13, color: '#162b57', fontWeight: 600 }}>
+                  Calculated Leave Duration: <strong>{calculateBlockDays()} {calculateBlockDays() === 1 ? 'day' : 'days'}</strong> ({blockDuration})
+                </div>
+              )}
+
+              <div className="form-section-title">
+                <PhoneCall size={14} /> 3. Emergency Call Log / Manager's Notes
+              </div>
+              <div className="leave-field">
+                <label>Reason / Call Notes <span className="req-star">*</span></label>
+                <textarea
+                  className="leave-input leave-textarea"
+                  rows={3}
+                  value={blockNote}
+                  onChange={e => setBlockNote(e.target.value)}
+                  placeholder="Record what the employee stated over the phone call or emergency reason..."
+                  required
+                />
+              </div>
+
+              <div className="leave-form-footer" style={{ marginTop: 20 }}>
+                <button
+                  type="submit"
+                  className="leave-btn-primary"
+                  style={{ background: '#d97706' }}
+                >
+                  <Lock size={15} /> Submit On Behalf Of Employee
+                </button>
+              </div>
+            </form>
+          </div>
+
+          {/* Recent On Behalf Of Submissions Table */}
+          <div className="leave-table-card" style={{ marginTop: 24 }}>
+            <div className="leave-table-card__header">
+              <div>
+                <h3 className="leave-table-card__title">On Behalf Of Leave History</h3>
+                <p className="leave-table-card__sub">
+                  Audit log of leave applications submitted on behalf of employees
+                </p>
+              </div>
+              <div className="leave-table-actions">
+                <div className="leave-filter-pill">
+                  <Users size={12} /> Total ({submittedRequests.filter(r => r.appliedOnBehalf || r.isManagerBlocked || r.blockedBy).length})
+                </div>
+              </div>
+            </div>
+            <div className="leave-table-responsive">
+              <table className="leave-custom-table">
+                <thead>
+                  <tr>
+                    <th>Employee / request id</th>
+                    <th>Leave days</th>
+                    <th>Submitted by</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {submittedRequests.filter(r => r.appliedOnBehalf || r.isManagerBlocked || r.blockedBy).length === 0 ? (
+                    <tr className="leave-empty-row">
+                      <td colSpan={5}>
+                        <div className="leave-empty-state">
+                          <UserCheck size={34} />
+                          <h4>No On Behalf Of Requests Yet</h4>
+                          <p>Use the form above to record leave on behalf of a team member.</p>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : (
+                    submittedRequests
+                      .filter(r => r.appliedOnBehalf || r.isManagerBlocked || r.blockedBy)
+                      .map(req => (
+                        <tr key={req.id}>
+                          <td>
+                            <div className="emp-cell">
+                              <div className="emp-cell-avatar">{req.employeeName.charAt(0)}</div>
+                              <div>
+                                <div className="emp-cell-name">{req.employeeName}</div>
+                                <div className="emp-cell-id">{req.id} • {req.empId}</div>
+                              </div>
+                            </div>
+                          </td>
+                          <td>
+                            <div className="duration-cell">
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                <span className="date-range">{formatLeaveRangeDDMMYY(req)}</span>
+                                <strong style={{ color: '#162b57', background: '#f0f5fc', border: '1px solid #a8c0eb', padding: '1px 6px', borderRadius: 4, fontSize: 11.5 }}>
+                                  {req.days} {req.days === 1 ? 'day' : 'days'}
+                                </strong>
+                              </div>
+                              <div className="mode-sub">{req.duration}</div>
+                            </div>
+                          </td>
+                          <td>
+                            <div style={{ fontSize: 12.5, fontWeight: 600, color: '#0f172a' }}>
+                              {req.appliedByName || req.blockedBy || 'Supervisor'}
+                            </div>
+                            <div style={{ fontSize: 11, color: '#64748b' }}>
+                              {req.appliedByRole || 'Supervisor'}{req.appliedById ? ` · ${req.appliedById}` : ''}
+                            </div>
+                          </td>
+                          <td>
+                            <span className={`status-pill ${
+                              req.status === 'Approved' || req.status === 'Approved (Regularised)' ? 'status-approved' :
+                              req.status === 'Dates Blocked (Pending Regularisation)' ? 'status-blocked' :
+                              req.status === 'Pending Approval' ? 'status-pending' : 'status-rejected'
+                            }`}>
+                              {req.status === 'Dates Blocked (Pending Regularisation)' ? '⚠️ Blocked (Action Req.)' : req.status}
+                            </span>
+                          </td>
+                          <td>
+                            <div className="action-row">
+                              <button
+                                type="button"
+                                className="btn-action-icon btn-action-icon--view"
+                                onClick={() => setSelectedRequest(req)}
+                                title="View Request Details"
+                              >
+                                <Eye size={14} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+
       {/* ─── Emergency Blocked Leave Alert Banner for Employee ─── */}
-      {!showApplyForm && isEmployee && pendingBlockedRequests.length > 0 && (
+      {!onBehalfMode && !showApplyForm && isEmployee && pendingBlockedRequests.length > 0 && (
         <div className="leave-blocked-alert-banner">
           <div className="blocked-alert-content">
             <div className="blocked-alert-icon">
@@ -889,10 +1289,10 @@ export default function LeaveManagement({ personalMode = false }) {
             <div>
               <div className="blocked-alert-badge">Action Required · Emergency Leave Regularisation</div>
               <h4 className="blocked-alert-title">
-                Manager Reserved Dates: {pendingBlockedRequests[0].dates} ({pendingBlockedRequests[0].days} {pendingBlockedRequests[0].days === 1 ? 'Day' : 'Days'}) — {pendingBlockedRequests[0].leaveType}
+                Dates Reserved On Your Behalf: {pendingBlockedRequests[0].dates} ({pendingBlockedRequests[0].days} {pendingBlockedRequests[0].days === 1 ? 'Day' : 'Days'}) — {pendingBlockedRequests[0].leaveType}
               </h4>
               <p className="blocked-alert-desc">
-                Your reporting manager reserved these emergency dates following your phone call outside office premises. Now that you are in office, please complete your application with your reason (voice/text) and upload supporting proof documents.
+                Submitted on your behalf by <strong>{pendingBlockedRequests[0].appliedByName || pendingBlockedRequests[0].blockedBy || 'your Supervisor'} ({pendingBlockedRequests[0].appliedByRole || 'Supervisor'})</strong>. Please complete your application with your reason (voice/text) and upload supporting proof documents.
               </p>
             </div>
           </div>
@@ -907,14 +1307,14 @@ export default function LeaveManagement({ personalMode = false }) {
       )}
 
       {/* ─── Enhanced Enterprise Leave Application Form ─── */}
-      {showApplyForm && (
+      {!onBehalfMode && showApplyForm && (
         <div className="leave-apply-card">
           <div className="leave-apply-header">
             <div className="leave-apply-header-left">
               <button
                 type="button"
                 className="btn-back-breadcrumb"
-                onClick={() => setShowApplyForm(false)}
+                onClick={() => { setShowApplyForm(false); setRegularisingRequest(null); }}
                 title="Return to Leave Applications & History"
               >
                 <ArrowLeft size={13} /> Back to Leave History
@@ -924,9 +1324,14 @@ export default function LeaveManagement({ personalMode = false }) {
                   <Calendar size={18} />
                 </div>
                 <div>
-                  <h3 className="leave-apply-title">New Leave Request Application</h3>
+                  <h3 className="leave-apply-title">
+                    {regularisingRequest ? `Regularise Leave Application (${regularisingRequest.id})` : 'New Leave Request Application'}
+                  </h3>
                   <p className="leave-apply-sub">
-                    Complete the required fields below. You can <strong>type</strong> your reason or click the <strong>microphone</strong> to speak and convert voice into text.
+                    {regularisingRequest
+                      ? 'Dates are prefilled from the on-behalf entry. Select your leave type, add your formal reason, handover & optional proof document.'
+                      : <>Complete the required fields below. You can <strong>type</strong> your reason or click the <strong>microphone</strong> to speak and convert voice into text.</>
+                    }
                   </p>
                 </div>
               </div>
@@ -935,6 +1340,15 @@ export default function LeaveManagement({ personalMode = false }) {
               <span className="req-star">*</span> All fields required
             </div>
           </div>
+
+          {regularisingRequest && (
+            <div className="leave-block-notice" style={{ marginBottom: 18 }}>
+              <ShieldAlert size={16} />
+              <span>
+                <strong>On behalf by {regularisingRequest.appliedByName || regularisingRequest.blockedBy || 'Supervisor'}</strong> · {formatLeaveRangeDDMMYY(regularisingRequest)} ({regularisingRequest.id})
+              </span>
+            </div>
+          )}
 
           <form onSubmit={handleSubmit}>
             {/* Section 1: Employee & Manager Information */}
@@ -1017,15 +1431,25 @@ export default function LeaveManagement({ personalMode = false }) {
 
               <div className="leave-field">
                 <label>Duration Mode <span className="req-star">*</span></label>
-                <select
-                  className="leave-input"
-                  value={durationMode}
-                  onChange={e => setDurationMode(e.target.value)}
-                >
-                  <option value="Full Day">Full Day</option>
-                  <option value="Half Day (First Half / Morning)">Half Day (First Half: 9:00 AM - 1:00 PM)</option>
-                  <option value="Half Day (Second Half / Evening)">Half Day (Second Half: 1:30 PM - 5:30 PM)</option>
-                </select>
+                {regularisingRequest ? (
+                  <input
+                    type="text"
+                    className="leave-input"
+                    value={durationMode}
+                    disabled
+                    readOnly
+                  />
+                ) : (
+                  <select
+                    className="leave-input"
+                    value={durationMode}
+                    onChange={e => setDurationMode(e.target.value)}
+                  >
+                    <option value="Full Day">Full Day</option>
+                    <option value="Half Day (First Half / Morning)">Half Day (First Half: 9:00 AM - 1:00 PM)</option>
+                    <option value="Half Day (Second Half / Evening)">Half Day (Second Half: 1:30 PM - 5:30 PM)</option>
+                  </select>
+                )}
               </div>
 
               <div className="leave-field">
@@ -1035,6 +1459,8 @@ export default function LeaveManagement({ personalMode = false }) {
                   className={`leave-input ${formErrors.fromDate ? 'input-error' : ''}`}
                   value={fromDate}
                   onChange={e => setFromDate(e.target.value)}
+                  disabled={Boolean(regularisingRequest)}
+                  readOnly={Boolean(regularisingRequest)}
                 />
                 {formErrors.fromDate && <span className="err-msg">{formErrors.fromDate}</span>}
               </div>
@@ -1046,6 +1472,8 @@ export default function LeaveManagement({ personalMode = false }) {
                   className={`leave-input ${formErrors.toDate ? 'input-error' : ''}`}
                   value={toDate}
                   onChange={e => setToDate(e.target.value)}
+                  disabled={Boolean(regularisingRequest)}
+                  readOnly={Boolean(regularisingRequest)}
                 />
                 {formErrors.toDate && <span className="err-msg">{formErrors.toDate}</span>}
               </div>
@@ -1261,12 +1689,12 @@ export default function LeaveManagement({ personalMode = false }) {
               <button
                 type="button"
                 className="leave-btn-outline"
-                onClick={() => setShowApplyForm(false)}
+                onClick={() => { setShowApplyForm(false); setRegularisingRequest(null); }}
               >
                 Cancel
               </button>
               <button type="submit" className="leave-btn-primary">
-                <Send size={15} /> Submit Application
+                <Send size={15} /> {regularisingRequest ? 'Regularise & Submit Application' : 'Submit Application'}
               </button>
             </div>
           </form>
@@ -1274,7 +1702,7 @@ export default function LeaveManagement({ personalMode = false }) {
       )}
 
       {/* ─── Leave Summary Cards & Applications History Queue (Hidden while applying) ─── */}
-      {!showApplyForm && (
+      {!onBehalfMode && !showApplyForm && (
         <>
           {isSupervisor ? (
             <div className="leave-summary-grid">
@@ -1458,10 +1886,9 @@ export default function LeaveManagement({ personalMode = false }) {
                       </>
                     ) : (
                       <>
-                        <th>Request id & employee</th>
+                        <th>Employee / request id</th>
                         <th>Department</th>
-                        <th>Leave type</th>
-                        <th>Duration</th>
+                        <th>Leave days</th>
                         <th>Days</th>
                         <th>Reason & handover</th>
                         <th>Attachment</th>
@@ -1474,7 +1901,7 @@ export default function LeaveManagement({ personalMode = false }) {
                 <tbody>
                   {displayedRequests.length === 0 ? (
                     <tr className="leave-empty-row">
-                      <td colSpan={isEmployee ? 7 : 9}>
+                      <td colSpan={isEmployee ? 7 : 8}>
                         <div className="leave-empty-state">
                           <Calendar size={36} />
                           <h4>No Leave Requests Found</h4>
@@ -1514,14 +1941,16 @@ export default function LeaveManagement({ personalMode = false }) {
                             <span className="dept-tag">{req.department}</span>
                           </td>
                         )}
-                        <td>
-                          <span className="leave-tag">{req.leaveType}</span>
-                        </td>
+                        {isEmployee && (
+                          <td>
+                            <span className="leave-tag">{req.leaveType}</span>
+                          </td>
+                        )}
                         {isEmployee ? (
                           <td>
                             <div className="duration-cell">
                               <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                <span className="date-range">{req.dates}</span>
+                                <span className="date-range">{formatLeaveRangeDDMMYY(req)}</span>
                                 <strong style={{
                                   color: 'var(--navy-700, #162b57)',
                                   background: 'var(--navy-50, #f0f5fc)',
@@ -1540,7 +1969,7 @@ export default function LeaveManagement({ personalMode = false }) {
                           <>
                             <td>
                               <div className="duration-cell">
-                                <div className="date-range">{req.dates}</div>
+                                <div className="date-range">{formatLeaveRangeDDMMYY(req)}</div>
                                 <div className="mode-sub">{req.duration}</div>
                               </div>
                             </td>
@@ -1581,6 +2010,11 @@ export default function LeaveManagement({ personalMode = false }) {
                           }`}>
                             {req.status === 'Dates Blocked (Pending Regularisation)' ? '⚠️ Blocked (Action Req.)' : req.status}
                           </span>
+                          {(req.appliedOnBehalf || req.blockedBy) && (
+                            <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 4 }}>
+                              On behalf: <strong style={{ color: '#334155' }}>{req.appliedByName || req.blockedBy}</strong> ({req.appliedByRole || 'Supervisor'})
+                            </div>
+                          )}
                         </td>
                         <td>
                           {isEmployee ? (
@@ -1797,150 +2231,7 @@ export default function LeaveManagement({ personalMode = false }) {
         </div>
       )}
 
-      {/* ─── Employee Regularise Leave Modal ─── */}
-      {regularisingRequest && (
-        <div className="leave-modal-backdrop" onClick={() => setRegularisingRequest(null)}>
-          <div className="leave-regularise-modal" onClick={e => e.stopPropagation()}>
-            <div className="leave-regularise-header">
-              <div className="leave-reg-icon-wrap">
-                <FileCheck2 size={20} color="#059669" />
-              </div>
-              <div style={{ flex: 1 }}>
-                <h3 className="leave-block-title">Regularise Emergency Leave Application</h3>
-                <p className="leave-block-sub">
-                  Ref ID: <strong>{regularisingRequest.id}</strong> · Blocked by {regularisingRequest.blockedBy || regularisingRequest.manager} on {regularisingRequest.blockedOn || 'phone call'}
-                </p>
-              </div>
-              <button className="leave-modal-close" onClick={() => setRegularisingRequest(null)}>
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="reg-summary-pill-bar">
-              <span><strong>Dates:</strong> {regularisingRequest.dates}</span>
-              <span><strong>Duration:</strong> {regularisingRequest.days} {regularisingRequest.days === 1 ? 'Day' : 'Days'} ({regularisingRequest.duration})</span>
-              <span><strong>Type:</strong> {regularisingRequest.leaveType}</span>
-            </div>
-
-            <form onSubmit={handleSubmitRegularisation} className="leave-reg-form">
-              <div className="leave-field">
-                <div className="reason-label-row">
-                  <label className="leave-label">Formal Reason for Absence *</label>
-                  <button
-                    type="button"
-                    className={`voice-mic-btn ${isListening ? 'voice-mic-btn--active' : ''}`}
-                    onClick={toggleRegListening}
-                    title="Speak to dictate reason via microphone"
-                  >
-                    {isListening ? <MicOff size={13} /> : <Mic size={13} />}
-                    <span>{isListening ? 'Listening...' : 'Voice Mic'}</span>
-                  </button>
-                </div>
-                <textarea
-                  className="leave-input leave-textarea"
-                  rows={3}
-                  value={regReason}
-                  onChange={e => setRegReason(e.target.value)}
-                  placeholder="State why you took emergency leave (type or click Voice Mic to speak)..."
-                  required
-                />
-                <div className="preset-reasons" style={{ marginTop: 6 }}>
-                  <span className="preset-label">Quick Presets:</span>
-                  {PRESET_REASONS.slice(0, 3).map((pr, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      className="preset-chip"
-                      onClick={() => setRegReason(prev => (prev ? `${prev} ${pr}` : pr))}
-                    >
-                      {pr}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="leave-grid-2" style={{ marginTop: 14 }}>
-                <div className="leave-field">
-                  <label className="leave-label">Work Handover Colleague *</label>
-                  <input
-                    type="text"
-                    className="leave-input"
-                    value={regHandover}
-                    onChange={e => setRegHandover(e.target.value)}
-                    placeholder="e.g. Arun Kumar"
-                    required
-                  />
-                </div>
-                <div className="leave-field">
-                  <label className="leave-label">Emergency Phone Contact *</label>
-                  <input
-                    type="tel"
-                    className="leave-input"
-                    value={regEmergencyPhone}
-                    onChange={e => setRegEmergencyPhone(e.target.value)}
-                    placeholder="+91 98450 XXXXX"
-                    required
-                  />
-                </div>
-              </div>
-
-              {/* Supporting Documents / Medical Proof Upload */}
-              <div className="leave-field" style={{ marginTop: 14 }}>
-                <label className="leave-label">Upload Supporting Proof / Medical Document</label>
-                <p className="reg-hint-text">
-                  Attach medical prescription, doctor certificate, hospital slip, or proof ticket (PDF, PNG, JPG max 10MB).
-                </p>
-                {regAttachment ? (
-                  <div className="reg-attachment-card">
-                    <Paperclip size={16} color="#0284c7" />
-                    <div className="reg-attachment-meta">
-                      <span className="reg-attachment-name">{regAttachment.name}</span>
-                      <span className="reg-attachment-size">{regAttachment.size}</span>
-                    </div>
-                    <button
-                      type="button"
-                      className="reg-attachment-remove"
-                      onClick={() => setRegAttachment(null)}
-                      title="Remove attachment"
-                    >
-                      <X size={14} />
-                    </button>
-                  </div>
-                ) : (
-                  <div className="reg-file-upload-box">
-                    <UploadCloud size={20} color="#64748b" />
-                    <div>
-                      <label htmlFor="reg-doc-input" className="reg-upload-link">
-                        Choose file
-                      </label>{' '}
-                      <span>or drag and drop here</span>
-                    </div>
-                    <input
-                      id="reg-doc-input"
-                      type="file"
-                      style={{ display: 'none' }}
-                      onChange={handleRegFileChange}
-                    />
-                  </div>
-                )}
-              </div>
-
-              <div className="leave-modal-footer" style={{ marginTop: 20 }}>
-                <button
-                  type="button"
-                  className="dash-btn-ghost"
-                  onClick={() => setRegularisingRequest(null)}
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="leave-btn-primary" style={{ background: '#059669' }}>
-                  <FileCheck2 size={15} /> Complete & Regularise Leave
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* Regularisation now opens the main Apply Leave form directly with prefilled data */}
 
       {/* ─── View Request Details Modal ─── */}
       {selectedRequest && (
@@ -2009,9 +2300,29 @@ export default function LeaveManagement({ personalMode = false }) {
                 </div>
               )}
 
+              {(selectedRequest.appliedOnBehalf || selectedRequest.blockedBy) && (
+                <div
+                  style={{
+                    marginTop: 14,
+                    padding: '10px 14px',
+                    background: '#fffbeb',
+                    border: '1px solid #fde68a',
+                    borderRadius: 10,
+                    fontSize: 12.5,
+                    color: '#92400e',
+                  }}
+                >
+                  <strong>Submitted On Behalf By:</strong>{' '}
+                  {selectedRequest.appliedByName || selectedRequest.blockedBy}
+                  {selectedRequest.appliedById ? ` (${selectedRequest.appliedById})` : ''} ·{' '}
+                  <strong>{selectedRequest.appliedByRole || 'Supervisor'}</strong>
+                  {selectedRequest.blockedOn ? ` on ${selectedRequest.blockedOn}` : ''}
+                </div>
+              )}
+
               <div className="details-audit-trail">
                 <CheckCircle2 size={14} style={{ color: '#10b981' }} />
-                <span>Submitted on {selectedRequest.submittedOn} · WhatsApp & Email notifications triggered</span>
+                <span>Submitted on {selectedRequest.submittedOn || selectedRequest.blockedOn} · WhatsApp & Email notifications triggered</span>
               </div>
             </div>
 
