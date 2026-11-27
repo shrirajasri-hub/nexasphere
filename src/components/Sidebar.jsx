@@ -14,15 +14,15 @@ import './Sidebar.css';
 
 // ─── Scope Control: Active modules per role ───
 const isInScope = (path, role) => {
-  if (role === 'employee') return path === '/leave' || path === '/projects';
+  if (role === 'employee') return path === '/leave' || path === '/projects' || path === '/tasks';
   if (role === 'supervisor' || role === 'manager') {
-    return path === '/leave' || path === '/my-leave' || path === '/on-behalf-leave' || path === '/projects';
+    return path === '/leave' || path === '/my-leave' || path === '/on-behalf-leave' || path === '/projects' || path === '/tasks';
   }
   if (role === 'hr') {
     return path === '/masters/employees' || path === '/employees';
   }
   // Admin / Super Admin
-  return path === '/masters/employees' || path === '/employees' || path === '/projects';
+  return path === '/masters/employees' || path === '/employees' || path === '/projects' || path === '/tasks';
 };
 
 const EMPLOYEE_NAV = [

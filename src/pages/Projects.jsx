@@ -799,6 +799,9 @@ export default function Projects() {
               <Download size={14} /> Export CSV
             </button>
           )}
+          <button type="button" className="prj-btn prj-btn--outline" onClick={() => openNewTask()}>
+            <Plus size={14} /> Add Micro-Task
+          </button>
           {canManage && (
             <>
               <button type="button" className="prj-btn prj-btn--outline" onClick={() => openNewMilestone()}>
@@ -932,7 +935,7 @@ export default function Projects() {
                       <th>Project code</th>
                       <th>Project name</th>
                       <th>Client / dept</th>
-                      <th>Owner</th>
+                      <th>Project lead</th>
                       <th>Start date</th>
                       <th>End date</th>
                       <th>Milestones</th>

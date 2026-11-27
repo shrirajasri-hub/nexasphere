@@ -16,11 +16,13 @@ import './Tasks.css';
 const TODAY = new Date('2026-10-15');
 const fmtDate = (d) => {
   if (!d) return '—';
-  try {
-    return new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-  } catch {
-    return d;
+  const parts = String(d).trim().split('-');
+  if (parts.length === 3 && parts[0].length === 4) {
+    return `${parts[2].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[0].slice(-2)}`;
   }
+  const dt = new Date(d);
+  if (isNaN(dt.getTime())) return d;
+  return `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}/${String(dt.getFullYear()).slice(-2)}`;
 };
 
 const COLUMNS = [
@@ -439,7 +441,7 @@ export default function Tasks() {
       {viewMode === 'kanban' && (
         <div className="tsk-kanban-board">
           {COLUMNS.map(col => {
-            const colTasks = filteredTasks.filter(t => t.status === col.id);
+            const colTasks = filteredTasks.filter(t => (t.status === 'Open' ? 'To Do' : t.status) === col.id);
 
             return (
               <div key={col.id} className="tsk-kanban-column">
