@@ -119,7 +119,8 @@ export default function Projects({ initialTab = 'projects' }) {
   const [statusFilter, setStatusFilter] = useState('All');
   const [deptFilter, setDeptFilter] = useState('All Departments');
 
-  // Milestones tab filters
+  // Milestones & Breakdown tab filters
+  const [milestoneProjectFilter, setMilestoneProjectFilter] = useState('All');
   const [milestoneView, setMilestoneView] = useState('all');
   const [milestoneGroupBy, setMilestoneGroupBy] = useState('none'); // 'none' | 'project'
   const [milestoneViewOpen, setMilestoneViewOpen] = useState(false);
@@ -318,6 +319,7 @@ export default function Projects({ initialTab = 'projects' }) {
   const filteredMilestones = useMemo(() => {
     const q = searchQ.toLowerCase().trim();
     return allMilestones.filter(m => {
+      if (milestoneProjectFilter !== 'All' && m.projectId !== milestoneProjectFilter) return false;
       if (milestoneView === 'active' && m.status === 'Completed') return false;
       if (milestoneView === 'completed' && m.status !== 'Completed') return false;
       if (milestoneView === 'overdue' && !(m.overdueDays > 0 && m.status !== 'Completed')) return false;
@@ -332,7 +334,7 @@ export default function Projects({ initialTab = 'projects' }) {
       }
       return true;
     });
-  }, [allMilestones, milestoneView, searchQ]);
+  }, [allMilestones, milestoneProjectFilter, milestoneView, searchQ]);
 
   // KPI Metrics
   const kpiStats = useMemo(() => {
@@ -1071,6 +1073,21 @@ export default function Projects({ initialTab = 'projects' }) {
         <>
           <div className="prj-subtoolbar">
             <div className="prj-filter-group">
+              {/* Project-wise Filter */}
+              <div className="prj-inline-ctrl">
+                <span className="prj-ctrl-label">Project:</span>
+                <select
+                  className="prj-select"
+                  value={milestoneProjectFilter}
+                  onChange={e => setMilestoneProjectFilter(e.target.value)}
+                >
+                  <option value="All">All Projects</option>
+                  {visibleProjects.map(p => (
+                    <option key={p.id} value={p.id}>{p.name}</option>
+                  ))}
+                </select>
+              </div>
+
               {/* Group By */}
               <div className="prj-inline-ctrl">
                 <span className="prj-ctrl-label">Group By:</span>
@@ -1109,7 +1126,11 @@ export default function Projects({ initialTab = 'projects' }) {
             </div>
 
             {canManage && (
-              <button type="button" className="prj-btn prj-btn--primary" onClick={() => openNewMilestone()}>
+              <button
+                type="button"
+                className="prj-btn prj-btn--primary"
+                onClick={() => openNewMilestone(milestoneProjectFilter !== 'All' ? milestoneProjectFilter : '')}
+              >
                 <Plus size={14} /> Add Milestone
               </button>
             )}
@@ -1231,11 +1252,27 @@ export default function Projects({ initialTab = 'projects' }) {
       {activeTab === 'breakdown' && (
         <div className="prj-table-card">
           <div className="prj-breakdown-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Layers size={15} color="#2563eb" />
-              <span style={{ fontWeight: 700, color: '#0f172a', fontSize: 13.5 }}>Group By: Projects → Common Milestones → Micro-Activity Tasks</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Layers size={15} color="#2563eb" />
+                <span style={{ fontWeight: 700, color: '#0f172a', fontSize: 13.5 }}>Project Breakdown</span>
+              </div>
+              <select
+                className="prj-select"
+                value={milestoneProjectFilter}
+                onChange={e => setMilestoneProjectFilter(e.target.value)}
+              >
+                <option value="All">All Projects</option>
+                {visibleProjects.map(p => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
             </div>
-            <button type="button" className="prj-btn prj-btn--primary" onClick={() => openNewTask()}>
+            <button
+              type="button"
+              className="prj-btn prj-btn--primary"
+              onClick={() => openNewTask(milestoneProjectFilter !== 'All' ? milestoneProjectFilter : '')}
+            >
               <Plus size={14} /> Add Micro-Task
             </button>
           </div>
@@ -1253,7 +1290,9 @@ export default function Projects({ initialTab = 'projects' }) {
                 </tr>
               </thead>
               <tbody>
-                {visibleProjects.map(p => {
+                {visibleProjects
+                  .filter(p => milestoneProjectFilter === 'All' || p.id === milestoneProjectFilter)
+                  .map(p => {
                   const pOpen = expandedProjects[p.id];
                   const pTasks = tasks.filter(t => t.projectId === p.id);
                   const stP = statusBadgeStyle(p.status);

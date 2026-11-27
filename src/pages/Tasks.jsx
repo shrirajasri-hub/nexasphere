@@ -372,7 +372,7 @@ export default function Tasks() {
             )}
           </div>
 
-          {/* Project Filter */}
+          {/* Project Filter (role-scoped for Employee vs Supervisor/Admin) */}
           <select
             className="tsk-select"
             value={selectedProject}
@@ -382,8 +382,29 @@ export default function Tasks() {
             }}
           >
             <option value="All">All Projects</option>
-            {projects.map(p => (
-              <option key={p.id} value={p.id}>{p.name}</option>
+            {projects
+              .filter(p => !isEmployee || p.leadEmpId === currentUser?.empId || p.team?.some(m => m.empId === currentUser?.empId))
+              .map(p => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+          </select>
+
+          {/* Milestone Filter (linked to selected Project) */}
+          <select
+            className="tsk-select"
+            value={selectedMilestone}
+            onChange={e => setSelectedMilestone(e.target.value)}
+          >
+            <option value="All">All Milestones</option>
+            {(selectedProject === 'All'
+              ? projects
+                  .filter(p => !isEmployee || p.leadEmpId === currentUser?.empId || p.team?.some(m => m.empId === currentUser?.empId))
+                  .flatMap(p => (p.milestones || []).map(m => ({ ...m, projectName: p.name })))
+              : (projects.find(p => p.id === selectedProject)?.milestones || [])
+            ).map(m => (
+              <option key={m.id} value={m.id}>
+                {selectedProject === 'All' ? `${m.projectName} — ${m.title}` : m.title}
+              </option>
             ))}
           </select>
 
