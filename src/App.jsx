@@ -26,7 +26,8 @@ function App() {
           <Route path="/leave" element={<LeaveManagement key="leave-main" />} />
           <Route path="/my-leave" element={<LeaveManagement key="leave-personal" personalMode />} />
           <Route path="/on-behalf-leave" element={<LeaveManagement key="leave-on-behalf" onBehalfMode />} />
-          <Route path="/projects" element={<Projects />} />
+          <Route path="/projects" element={<Projects key="projects-main" initialTab="projects" />} />
+          <Route path="/milestones" element={<Projects key="milestones-main" initialTab="milestones" />} />
           <Route path="/tasks" element={<Tasks />} />
 
           {/* Under Development Pages (Hidden until later phases) */}

@@ -3,7 +3,7 @@ import {
   LayoutDashboard, Users, User, Clock, CalendarDays, FolderKanban,
   CheckSquare, Timer, BarChart3, Bell, BookOpen, Settings,
   ChevronDown, ChevronRight, Shield, Globe, Database,
-  Briefcase, Building2, FileText, UserCheck, Layers
+  Briefcase, Building2, FileText, UserCheck, Layers, Flag
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import Logo from './Logo';
@@ -14,15 +14,15 @@ import './Sidebar.css';
 
 // ─── Scope Control: Active modules per role ───
 const isInScope = (path, role) => {
-  if (role === 'employee') return path === '/leave' || path === '/projects' || path === '/tasks';
+  if (role === 'employee') return path === '/leave' || path === '/projects' || path === '/milestones' || path === '/tasks';
   if (role === 'supervisor' || role === 'manager') {
-    return path === '/leave' || path === '/my-leave' || path === '/on-behalf-leave' || path === '/projects' || path === '/tasks';
+    return path === '/leave' || path === '/my-leave' || path === '/on-behalf-leave' || path === '/projects' || path === '/milestones' || path === '/tasks';
   }
   if (role === 'hr') {
     return path === '/masters/employees' || path === '/employees';
   }
   // Admin / Super Admin
-  return path === '/masters/employees' || path === '/employees' || path === '/projects' || path === '/tasks';
+  return path === '/masters/employees' || path === '/employees' || path === '/projects' || path === '/milestones' || path === '/tasks';
 };
 
 const EMPLOYEE_NAV = [
@@ -30,6 +30,7 @@ const EMPLOYEE_NAV = [
   { icon: CalendarDays,    label: 'Apply Leave',     to: '/leave', badge: 'Apply' },
   { icon: Clock,           label: 'My Attendance',   to: '/attendance' },
   { icon: FolderKanban,    label: 'My Projects',     to: '/projects' },
+  { icon: Flag,            label: 'My Milestones',   to: '/milestones' },
   { icon: CheckSquare,     label: 'My Tasks',        to: '/tasks' },
   { icon: Timer,           label: 'My Timesheets',   to: '/timesheets' },
   { icon: User,            label: 'My Profile',      to: '/profile' },
@@ -43,6 +44,7 @@ const SUPERVISOR_NAV = [
   { icon: UserCheck,       label: 'On Behalf Of Leave',  to: '/on-behalf-leave' },
   { icon: Clock,           label: 'Attendance Review',   to: '/attendance' },
   { icon: FolderKanban,    label: 'Projects',            to: '/projects' },
+  { icon: Flag,            label: 'Milestones',          to: '/milestones' },
   { icon: CheckSquare,     label: 'Tasks',               to: '/tasks' },
   { icon: Timer,           label: 'Timesheets Signoff',  to: '/timesheets' },
   { icon: User,            label: 'My Profile',          to: '/profile' },
@@ -55,6 +57,7 @@ const ADMIN_NAV = [
   { icon: Clock,           label: 'Attendance',       to: '/attendance' },
   { icon: CalendarDays,    label: 'Leave Management', to: '/leave' },
   { icon: FolderKanban,    label: 'Projects',         to: '/projects' },
+  { icon: Flag,            label: 'Milestones',       to: '/milestones' },
   { icon: CheckSquare,     label: 'Tasks',            to: '/tasks' },
   { icon: Timer,           label: 'Timesheets',       to: '/timesheets' },
   { icon: BarChart3,       label: 'Reports & MIS',    to: '/reports' },

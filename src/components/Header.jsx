@@ -14,6 +14,7 @@ const PAGE_TITLES = {
   '/my-leave':           { title: 'Apply Leave',        sub: 'Submit personal leave applications and view your balances' },
   '/on-behalf-leave':    { title: 'On Behalf Of Leave', sub: 'Record emergency or unplanned leave on behalf of your team members' },
   '/projects':           { title: 'Projects & Milestones', sub: 'Portfolio view, milestone roadmap, and team delivery tracker' },
+  '/milestones':         { title: 'Milestones',            sub: 'Track common project milestones, target dates & completion progress' },
   '/tasks':              { title: 'Tasks Board',            sub: 'Kanban workflow, subtask checklists, and progress notes' },
   '/timesheets':         { title: 'Timesheets',       sub: 'Review and approve project timesheets' },
   '/reports':            { title: 'Reports & MIS',    sub: 'Executive analytics and workforce insights' },

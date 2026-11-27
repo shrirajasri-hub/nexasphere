@@ -97,7 +97,7 @@ const getInitials = (name = '') => {
   return ((parts[0]?.[0] || '') + (parts[1]?.[0] || parts[0]?.[1] || '')).toUpperCase() || 'NA';
 };
 
-export default function Projects() {
+export default function Projects({ initialTab = 'projects' }) {
   const [currentUser, setCurrentUser] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('nexa_auth')) || { role: 'supervisor', empId: 'EMP-1002', name: 'Vikram Malhotra' };
@@ -111,7 +111,7 @@ export default function Projects() {
   const [employees, setEmployees] = useState(() => getStoredEmployees());
 
   // Top-level workspace tab: 'projects' | 'milestones' | 'breakdown'
-  const [activeTab, setActiveTab] = useState('projects');
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [viewMode, setViewMode] = useState('table'); // 'table' | 'grid'
 
   // Filters
@@ -785,7 +785,9 @@ export default function Projects() {
       <div className="prj-header">
         <div>
           <h1 className="prj-title">
-            {isEmployee ? 'My Projects & Milestones' : 'Projects & Milestones'}
+            {activeTab === 'milestones'
+              ? (isEmployee ? 'My Milestones' : 'Milestones')
+              : (isEmployee ? 'My Projects & Milestones' : 'Projects & Milestones')}
           </h1>
           <p className="prj-sub">
             {isEmployee
