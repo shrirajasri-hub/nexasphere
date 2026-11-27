@@ -12,14 +12,17 @@ import { useTheme } from '../context/ThemeContext';
 import { triggerPlannedFeatureModal } from './YetToBeDevelopedModal';
 import './Sidebar.css';
 
-// ─── Scope Control: Only active modules enabled (Employee Master in HR, Apply Leave in Employee, Approve/Apply/On Behalf Of Leave in Supervisor) ───
+// ─── Scope Control: Active modules per role ───
 const isInScope = (path, role) => {
-  if (role === 'employee') return path === '/leave';
+  if (role === 'employee') return path === '/leave' || path === '/projects';
   if (role === 'supervisor' || role === 'manager') {
-    return path === '/leave' || path === '/my-leave' || path === '/on-behalf-leave';
+    return path === '/leave' || path === '/my-leave' || path === '/on-behalf-leave' || path === '/projects';
   }
-  // HR / Admin
-  return path === '/masters/employees' || path === '/employees';
+  if (role === 'hr') {
+    return path === '/masters/employees' || path === '/employees';
+  }
+  // Admin / Super Admin
+  return path === '/masters/employees' || path === '/employees' || path === '/projects';
 };
 
 const EMPLOYEE_NAV = [

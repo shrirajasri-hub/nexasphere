@@ -3,6 +3,7 @@ import Home from './pages/Home';
 import Login from './pages/Login';
 import LeaveManagement from './pages/LeaveManagement';
 import EmployeeMaster from './pages/masters/EmployeeMaster';
+import Projects from './pages/Projects';
 import UnderDevelopment from './pages/UnderDevelopment';
 
 import Layout from './components/Layout';
@@ -24,11 +25,11 @@ function App() {
           <Route path="/leave" element={<LeaveManagement key="leave-main" />} />
           <Route path="/my-leave" element={<LeaveManagement key="leave-personal" personalMode />} />
           <Route path="/on-behalf-leave" element={<LeaveManagement key="leave-on-behalf" onBehalfMode />} />
+          <Route path="/projects" element={<Projects />} />
 
           {/* Under Development Pages (Hidden until later phases) */}
           <Route path="/dashboard" element={<UnderDevelopment pageName="Dashboard" />} />
           <Route path="/attendance" element={<UnderDevelopment pageName="Attendance" />} />
-          <Route path="/projects" element={<UnderDevelopment pageName="Projects" />} />
           <Route path="/tasks" element={<UnderDevelopment pageName="Tasks" />} />
           <Route path="/timesheets" element={<UnderDevelopment pageName="Timesheets" />} />
           <Route path="/reports" element={<UnderDevelopment pageName="Reports & MIS" />} />
