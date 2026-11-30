@@ -131,7 +131,7 @@ export default function EmployeeMaster() {
   const [dept,    setDept]        = useState('All Departments');
   const [status,  setStatus]      = useState('All Status');
   const [formMode, setFormMode]   = useState('add'); // 'add' | 'edit'
-  const [viewMode, setViewMode]   = useState('table'); // 'table' | 'card'
+  const [viewMode, setViewMode]   = useState('kanban'); // 'kanban' | 'table'
 
   // Form State
   const [formData, setFormData]     = useState(DEFAULT_FORM_DATA);
@@ -388,30 +388,23 @@ export default function EmployeeMaster() {
         </div>
 
         <div className="emp-toolbar__right">
-          {/* View toggle */}
-          <div className="emp-view-toggle">
+          {/* View toggle: Kanban (default) | List */}
+          <div className="kb-toggle">
             <button
-              className={`emp-view-btn ${viewMode === 'table' ? 'emp-view-btn--active' : ''}`}
-              onClick={() => setViewMode('table')}
-              title="Table view"
+              type="button"
+              className={`kb-toggle-btn ${viewMode === 'kanban' ? 'kb-toggle-btn--active' : ''}`}
+              onClick={() => setViewMode('kanban')}
+              title="Kanban view"
             >
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                <rect x="0" y="0" width="14" height="3" rx="1" fill="currentColor"/>
-                <rect x="0" y="5.5" width="14" height="3" rx="1" fill="currentColor"/>
-                <rect x="0" y="11" width="14" height="3" rx="1" fill="currentColor"/>
-              </svg>
+              Kanban
             </button>
             <button
-              className={`emp-view-btn ${viewMode === 'card' ? 'emp-view-btn--active' : ''}`}
-              onClick={() => setViewMode('card')}
-              title="Card view"
+              type="button"
+              className={`kb-toggle-btn ${viewMode === 'table' ? 'kb-toggle-btn--active' : ''}`}
+              onClick={() => setViewMode('table')}
+              title="List view"
             >
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                <rect x="0" y="0" width="6" height="6" rx="1.5" fill="currentColor"/>
-                <rect x="8" y="0" width="6" height="6" rx="1.5" fill="currentColor"/>
-                <rect x="0" y="8" width="6" height="6" rx="1.5" fill="currentColor"/>
-                <rect x="8" y="8" width="6" height="6" rx="1.5" fill="currentColor"/>
-              </svg>
+              List
             </button>
           </div>
 
@@ -555,92 +548,70 @@ export default function EmployeeMaster() {
           </div>
         </div>
       ) : (
-        /* Card View */
-        <div className="emp-card-grid-wrapper">
-          {filteredEmployees.length === 0 ? (
-            <div className="emp-empty-state-card-view">
-              <Users size={38} />
-              <h3>No employee records found</h3>
-              <p>Click "Add Employee" to create an employee record.</p>
-              <button className="emp-btn emp-btn--primary" onClick={openAdd}>
-                <UserPlus size={15} /> Add Employee
-              </button>
-            </div>
-          ) : (
-            <div className="emp-card-grid">
-              {filteredEmployees.map(emp => {
-                const statusStyle = STATUS_COLORS[emp.status] || STATUS_COLORS.Active;
-                return (
-                  <div key={emp.id} className="emp-card">
-                    <div className="emp-card__header">
-                      <div className="emp-card__avatar">
-                        {emp.firstName.charAt(0)}{emp.lastName.charAt(0)}
+        /* Kanban View (Default) */
+        <div className="kb-board">
+          {['Active', 'Probation', 'Inactive', 'Terminated'].map(colStatus => {
+            const colEmps = filteredEmployees.filter(e => (e.status || 'Active') === colStatus);
+            const colColor = STATUS_COLORS[colStatus]?.color || '#64748b';
+            return (
+              <div key={colStatus} className="kb-col">
+                <div className="kb-col-head">
+                  <span className="kb-col-title">
+                    <span className="kb-col-dot" style={{ background: colColor }} />
+                    {colStatus}
+                  </span>
+                  <span className="kb-col-count">{colEmps.length}</span>
+                </div>
+                <div className="kb-col-body">
+                  {colEmps.length === 0 ? (
+                    <div className="kb-empty">No {colStatus.toLowerCase()} employees</div>
+                  ) : (
+                    colEmps.map(emp => (
+                      <div key={emp.id} className="kb-card">
+                        <div className="kb-card-top">
+                          <span className="emp-id-badge">{emp.id}</span>
+                          <span className="emp-dept-pill">{emp.department}</span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <div className="emp-table__avatar">
+                            {emp.firstName.charAt(0)}{emp.lastName.charAt(0)}
+                          </div>
+                          <div style={{ minWidth: 0 }}>
+                            <div className="kb-card-title">{emp.fullName}</div>
+                            <div className="kb-card-sub" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {emp.workEmail || '—'}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="kb-card-meta">
+                          <span>{emp.designation}</span>
+                          <span>· DOJ: {formatDateDDMMYY(emp.doj)}</span>
+                        </div>
+                        <div className="kb-card-foot">
+                          <span style={{ fontSize: 11.5, color: '#64748b' }}>{emp.phone || '—'}</span>
+                          <div style={{ display: 'flex', gap: 5 }}>
+                            <button className="emp-action-btn" title="Full View Profile" onClick={() => setViewingEmployee(emp)}>
+                              <Eye size={13} />
+                            </button>
+                            <button className="emp-action-btn" title="Edit Employee" onClick={() => openEdit(emp)}>
+                              <Edit2 size={13} />
+                            </button>
+                            <button
+                              className="emp-action-btn emp-action-btn--danger"
+                              title="Delete / Deactivate"
+                              onClick={() => { setDeletingEmployee(emp); setConfirmPermanent(false); }}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                      <div className="emp-card__header-info">
-                        <div className="emp-card__name">{emp.fullName}</div>
-                        <div className="emp-card__desig">{emp.designation}</div>
-                        <div className="emp-card__id">{emp.id}</div>
-                      </div>
-                    </div>
-
-                    <div className="emp-card__body">
-                      <div className="emp-card__row">
-                        <Building2 size={13} />
-                        <span>{emp.department} • {emp.branch}</span>
-                      </div>
-                      <div className="emp-card__row">
-                        <Mail size={13} />
-                        <span>{emp.workEmail || '—'}</span>
-                      </div>
-                      <div className="emp-card__row">
-                        <Phone size={13} />
-                        <span>{emp.phone || '—'}</span>
-                      </div>
-                    </div>
-
-                    <div className="emp-card__footer">
-                      <span
-                        className="status-pill"
-                        style={{
-                          background: statusStyle.bg,
-                          color: statusStyle.color,
-                          border: `1px solid ${statusStyle.border}`
-                        }}
-                      >
-                        {emp.status}
-                      </span>
-                      <div style={{ display:'flex', gap: 6 }}>
-                        <button
-                          className="emp-action-btn"
-                          title="Full View Profile"
-                          onClick={() => setViewingEmployee(emp)}
-                        >
-                          <Eye size={13} />
-                        </button>
-                        <button
-                          className="emp-action-btn"
-                          title="Edit Employee"
-                          onClick={() => openEdit(emp)}
-                        >
-                          <Edit2 size={13} />
-                        </button>
-                        <button
-                          className="emp-action-btn emp-action-btn--danger"
-                          title="Delete / Deactivate"
-                          onClick={() => {
-                            setDeletingEmployee(emp);
-                            setConfirmPermanent(false);
-                          }}
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                    ))
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
 

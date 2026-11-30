@@ -275,6 +275,7 @@ export default function LeaveManagement({ personalMode = false, onBehalfMode = f
 
   // Supervisor Team View & Filter State
   const [supervisorFilter, setSupervisorFilter] = useState('All Submissions');
+  const [leaveViewMode, setLeaveViewMode] = useState('kanban'); // 'kanban' | 'list'
   // Form State initialized with logged-in user details
   const prefilled = getPrefilledEmployeeInfo(currentUser);
   const [employeeName, setEmployeeName] = useState(prefilled.name);
@@ -1187,12 +1188,124 @@ export default function LeaveManagement({ personalMode = false, onBehalfMode = f
                   Audit log of leave applications submitted on behalf of employees
                 </p>
               </div>
-              <div className="leave-table-actions">
+              <div className="leave-table-actions" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div className="kb-toggle">
+                  <button
+                    type="button"
+                    className={`kb-toggle-btn ${leaveViewMode === 'kanban' ? 'kb-toggle-btn--active' : ''}`}
+                    onClick={() => setLeaveViewMode('kanban')}
+                    title="Kanban view"
+                  >
+                    Kanban
+                  </button>
+                  <button
+                    type="button"
+                    className={`kb-toggle-btn ${leaveViewMode === 'list' ? 'kb-toggle-btn--active' : ''}`}
+                    onClick={() => setLeaveViewMode('list')}
+                    title="List view"
+                  >
+                    List
+                  </button>
+                </div>
                 <div className="leave-filter-pill">
                   <Users size={12} /> Total ({submittedRequests.filter(r => r.appliedOnBehalf || r.isManagerBlocked || r.blockedBy).length})
                 </div>
               </div>
             </div>
+            {leaveViewMode === 'kanban' ? (
+              <div style={{ padding: '16px 20px' }}>
+                <div className="kb-board">
+                  {[
+                    { key: 'Pending Approval', label: 'Pending Approval', match: s => s === 'Pending Approval', color: '#f59e0b' },
+                    { key: 'Blocked', label: 'Blocked (Regularise)', match: s => s === 'Dates Blocked (Pending Regularisation)', color: '#d97706' },
+                    { key: 'Approved', label: 'Approved', match: s => s === 'Approved' || s === 'Approved (Regularised)', color: '#10b981' },
+                    { key: 'Rejected', label: 'Rejected', match: s => s === 'Rejected', color: '#ef4444' },
+                  ].map(col => {
+                    const colReqs = submittedRequests
+                      .filter(r => r.appliedOnBehalf || r.isManagerBlocked || r.blockedBy)
+                      .filter(r => col.match(r.status));
+                    return (
+                      <div key={col.key} className="kb-col">
+                        <div className="kb-col-head">
+                          <span className="kb-col-title">
+                            <span className="kb-col-dot" style={{ background: col.color }} />
+                            {col.label}
+                          </span>
+                          <span className="kb-col-count">{colReqs.length}</span>
+                        </div>
+                        <div className="kb-col-body">
+                          {colReqs.length === 0 ? (
+                            <div className="kb-empty">No requests</div>
+                          ) : (
+                            colReqs.map(req => (
+                              <div key={req.id} className="kb-card">
+                                <div className="kb-card-top">
+                                  <span className="emp-id-badge">{req.id}</span>
+                                  <strong style={{ fontSize: 11.5, color: '#162b57', background: '#f0f5fc', padding: '1px 6px', borderRadius: 4 }}>
+                                    {req.days} {req.days === 1 ? 'day' : 'days'}
+                                  </strong>
+                                </div>
+                                {!isEmployee && (
+                                  <div className="kb-card-title">{req.employeeName} <span style={{ fontWeight: 500, fontSize: 11.5, color: '#64748b' }}>({req.empId})</span></div>
+                                )}
+                                <div className="kb-card-meta">
+                                  <span>{formatLeaveRangeDDMMYY(req)}</span>
+                                  <span>· {req.duration}</span>
+                                </div>
+                                {isEmployee && req.leaveType && req.leaveType !== 'Pending Employee Selection' && (
+                                  <div><span className="leave-tag">{req.leaveType}</span></div>
+                                )}
+                                <div className="kb-card-sub" style={{ overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                                  "{req.reason}"
+                                </div>
+                                {(req.appliedOnBehalf || req.blockedBy) && (
+                                  <div style={{ fontSize: 10.5, color: '#64748b' }}>
+                                    On behalf: <strong style={{ color: '#334155' }}>{req.appliedByName || req.blockedBy}</strong> ({req.appliedByRole || 'Supervisor'})
+                                  </div>
+                                )}
+                                <div className="kb-card-foot">
+                                  <span style={{ fontSize: 11, color: '#64748b' }}>{!isEmployee ? req.department : (req.handoverTo || '—')}</span>
+                                  {isEmployee ? (
+                                    <div className="action-row">
+                                      {req.status === 'Dates Blocked (Pending Regularisation)' && !req.regularised && (
+                                        <button type="button" className="btn-action-icon btn-action-icon--regularise" onClick={() => handleOpenRegularise(req)} title="Regularise Blocked Leave">
+                                          <FileCheck2 size={14} />
+                                        </button>
+                                      )}
+                                      <button type="button" className="btn-action-icon btn-action-icon--view" onClick={() => setSelectedRequest(req)} title="View Request Details">
+                                        <Eye size={14} />
+                                      </button>
+                                      {req.status === 'Pending Approval' && (
+                                        <button type="button" className="btn-action-icon btn-action-icon--edit" onClick={() => handleOpenEdit(req)} title="Edit Application / Withdraw">
+                                          <Edit2 size={14} />
+                                        </button>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <div className="action-row">
+                                      {req.status === 'Pending Approval' ? (
+                                        <>
+                                          <button type="button" className="btn-approve" onClick={() => handleApprove(req.id)} title="Approve Request">Approve</button>
+                                          <button type="button" className="btn-reject" onClick={() => handleReject(req.id)} title="Reject Request">Reject</button>
+                                        </>
+                                      ) : (
+                                        <button type="button" className="btn-action-icon btn-action-icon--view" onClick={() => setSelectedRequest(req)} title="View Request Details">
+                                          <Eye size={14} />
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
             <div className="leave-table-responsive">
               <table className="leave-custom-table">
                 <thead>
@@ -1275,6 +1388,7 @@ export default function LeaveManagement({ personalMode = false, onBehalfMode = f
                 </tbody>
               </table>
             </div>
+            )}
           </div>
         </>
       )}
@@ -1827,7 +1941,25 @@ export default function LeaveManagement({ personalMode = false, onBehalfMode = f
                   }
                 </p>
               </div>
-              <div className="leave-table-actions">
+              <div className="leave-table-actions" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div className="kb-toggle">
+                  <button
+                    type="button"
+                    className={`kb-toggle-btn ${leaveViewMode === 'kanban' ? 'kb-toggle-btn--active' : ''}`}
+                    onClick={() => setLeaveViewMode('kanban')}
+                    title="Kanban view"
+                  >
+                    Kanban
+                  </button>
+                  <button
+                    type="button"
+                    className={`kb-toggle-btn ${leaveViewMode === 'list' ? 'kb-toggle-btn--active' : ''}`}
+                    onClick={() => setLeaveViewMode('list')}
+                    title="List view"
+                  >
+                    List
+                  </button>
+                </div>
                 {isEmployee ? (
                   <div className="leave-filter-pill">
                     <Filter size={12} /> My Records ({myRequests.length})
@@ -1870,6 +2002,98 @@ export default function LeaveManagement({ personalMode = false, onBehalfMode = f
               </div>
             )}
 
+            {leaveViewMode === 'kanban' ? (
+              <div style={{ padding: '16px 20px' }}>
+                <div className="kb-board">
+                  {[
+                    { key: 'Pending Approval', label: 'Pending Approval', match: s => s === 'Pending Approval', color: '#f59e0b' },
+                    { key: 'Blocked', label: 'Blocked (Regularise)', match: s => s === 'Dates Blocked (Pending Regularisation)', color: '#d97706' },
+                    { key: 'Approved', label: 'Approved', match: s => s === 'Approved' || s === 'Approved (Regularised)', color: '#10b981' },
+                    { key: 'Rejected', label: 'Rejected', match: s => s === 'Rejected', color: '#ef4444' },
+                  ].map(col => {
+                    const colReqs = displayedRequests.filter(r => col.match(r.status));
+                    return (
+                      <div key={col.key} className="kb-col">
+                        <div className="kb-col-head">
+                          <span className="kb-col-title">
+                            <span className="kb-col-dot" style={{ background: col.color }} />
+                            {col.label}
+                          </span>
+                          <span className="kb-col-count">{colReqs.length}</span>
+                        </div>
+                        <div className="kb-col-body">
+                          {colReqs.length === 0 ? (
+                            <div className="kb-empty">No requests</div>
+                          ) : (
+                            colReqs.map(req => (
+                              <div key={req.id} className="kb-card">
+                                <div className="kb-card-top">
+                                  <span className="emp-id-badge">{req.id}</span>
+                                  <strong style={{ fontSize: 11.5, color: '#162b57', background: '#f0f5fc', padding: '1px 6px', borderRadius: 4 }}>
+                                    {req.days} {req.days === 1 ? 'day' : 'days'}
+                                  </strong>
+                                </div>
+                                {!isEmployee && (
+                                  <div className="kb-card-title">{req.employeeName} <span style={{ fontWeight: 500, fontSize: 11.5, color: '#64748b' }}>({req.empId})</span></div>
+                                )}
+                                <div className="kb-card-meta">
+                                  <span>{formatLeaveRangeDDMMYY(req)}</span>
+                                  <span>· {req.duration}</span>
+                                </div>
+                                {isEmployee && req.leaveType && req.leaveType !== 'Pending Employee Selection' && (
+                                  <div><span className="leave-tag">{req.leaveType}</span></div>
+                                )}
+                                <div className="kb-card-sub" style={{ overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                                  "{req.reason}"
+                                </div>
+                                {(req.appliedOnBehalf || req.blockedBy) && (
+                                  <div style={{ fontSize: 10.5, color: '#64748b' }}>
+                                    On behalf: <strong style={{ color: '#334155' }}>{req.appliedByName || req.blockedBy}</strong> ({req.appliedByRole || 'Supervisor'})
+                                  </div>
+                                )}
+                                <div className="kb-card-foot">
+                                  <span style={{ fontSize: 11, color: '#64748b' }}>{!isEmployee ? req.department : (req.handoverTo || '—')}</span>
+                                  {isEmployee ? (
+                                    <div className="action-row">
+                                      {req.status === 'Dates Blocked (Pending Regularisation)' && !req.regularised && (
+                                        <button type="button" className="btn-action-icon btn-action-icon--regularise" onClick={() => handleOpenRegularise(req)} title="Regularise Blocked Leave">
+                                          <FileCheck2 size={14} />
+                                        </button>
+                                      )}
+                                      <button type="button" className="btn-action-icon btn-action-icon--view" onClick={() => setSelectedRequest(req)} title="View Request Details">
+                                        <Eye size={14} />
+                                      </button>
+                                      {req.status === 'Pending Approval' && (
+                                        <button type="button" className="btn-action-icon btn-action-icon--edit" onClick={() => handleOpenEdit(req)} title="Edit Application / Withdraw">
+                                          <Edit2 size={14} />
+                                        </button>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <div className="action-row">
+                                      {req.status === 'Pending Approval' ? (
+                                        <>
+                                          <button type="button" className="btn-approve" onClick={() => handleApprove(req.id)} title="Approve Request">Approve</button>
+                                          <button type="button" className="btn-reject" onClick={() => handleReject(req.id)} title="Reject Request">Reject</button>
+                                        </>
+                                      ) : (
+                                        <button type="button" className="btn-action-icon btn-action-icon--view" onClick={() => setSelectedRequest(req)} title="View Request Details">
+                                          <Eye size={14} />
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
             <div className="leave-table-responsive">
               <table className="leave-custom-table">
                 <thead>
@@ -2093,6 +2317,7 @@ export default function LeaveManagement({ personalMode = false, onBehalfMode = f
                 </tbody>
               </table>
             </div>
+            )}
           </div>
         </>
       )}

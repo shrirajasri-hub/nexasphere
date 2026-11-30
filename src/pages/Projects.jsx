@@ -110,9 +110,10 @@ export default function Projects({ initialTab = 'projects' }) {
   const [tasks, setTasks] = useState(() => getStoredTasks());
   const [employees, setEmployees] = useState(() => getStoredEmployees());
 
-  // Top-level workspace tab: 'projects' | 'milestones' | 'breakdown'
+  // Top-level workspace tab: 'projects' | 'milestones'
   const [activeTab, setActiveTab] = useState(initialTab);
-  const [viewMode, setViewMode] = useState('table'); // 'table' | 'grid'
+  const [viewMode, setViewMode] = useState('kanban'); // 'kanban' | 'table'
+  const [milestoneViewMode, setMilestoneViewMode] = useState('kanban'); // 'kanban' | 'table'
 
   // Filters
   const [searchQ, setSearchQ] = useState('');
@@ -891,22 +892,22 @@ export default function Projects({ initialTab = 'projects' }) {
               </select>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div className="prj-view-toggle">
+              <div className="kb-toggle">
                 <button
                   type="button"
-                  className={`prj-view-btn ${viewMode === 'table' ? 'prj-view-btn--active' : ''}`}
-                  onClick={() => setViewMode('table')}
-                  title="Table view"
+                  className={`kb-toggle-btn ${viewMode === 'kanban' ? 'kb-toggle-btn--active' : ''}`}
+                  onClick={() => setViewMode('kanban')}
+                  title="Kanban view"
                 >
-                  <ListFilter size={15} />
+                  Kanban
                 </button>
                 <button
                   type="button"
-                  className={`prj-view-btn ${viewMode === 'grid' ? 'prj-view-btn--active' : ''}`}
-                  onClick={() => setViewMode('grid')}
-                  title="Card view"
+                  className={`kb-toggle-btn ${viewMode === 'table' ? 'kb-toggle-btn--active' : ''}`}
+                  onClick={() => setViewMode('table')}
+                  title="List view"
                 >
-                  <LayoutGrid size={15} />
+                  List
                 </button>
               </div>
               {canManage && (
@@ -1011,39 +1012,70 @@ export default function Projects({ initialTab = 'projects' }) {
               </div>
             </div>
           ) : (
-            <div className="prj-cards-grid">
-              {filteredProjects.map(p => {
-                const st = statusBadgeStyle(p.status);
-                const msTotal = (p.milestones || []).length;
-                const msDone = (p.milestones || []).filter(m => m.status === 'Completed').length;
+            <div className="kb-board">
+              {[
+                { key: 'Active', color: '#2563eb' },
+                { key: 'On Hold', color: '#f59e0b' },
+                { key: 'Completed', color: '#10b981' },
+              ].map(col => {
+                const colProjects = filteredProjects.filter(p => (p.status || 'Active') === col.key);
                 return (
-                  <div key={p.id} className="prj-card">
-                    <div className="prj-card__top">
-                      <span className="prj-code-badge">{p.code || p.id}</span>
-                      <span className="prj-status-pill" style={{ background: st.bg, color: st.color, borderColor: st.border }}>{p.status}</span>
+                  <div key={col.key} className="kb-col">
+                    <div className="kb-col-head">
+                      <span className="kb-col-title">
+                        <span className="kb-col-dot" style={{ background: col.color }} />
+                        {col.key}
+                      </span>
+                      <span className="kb-col-count">{colProjects.length}</span>
                     </div>
-                    <h3 className="prj-card__title">{p.name}</h3>
-                    <p className="prj-card__meta">{p.client || 'Internal Enterprise'} · {p.dept}</p>
-                    <div className="prj-prog-cell" style={{ margin: '12px 0' }}>
-                      <div className="prj-prog-bar"><div className="prj-prog-fill" style={{ width: `${p.progress || 0}%` }} /></div>
-                      <span className="prj-prog-txt">{p.progress || 0}%</span>
-                    </div>
-                    <div className="prj-card__foot">
-                      <div className="prj-owner-cell">
-                        <span className="prj-avatar">{p.leadAvatar || getInitials(p.lead)}</span>
-                        <span style={{ fontSize: 12 }}>{p.lead}</span>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span className="prj-ms-pill" title="Milestones">{msDone}/{msTotal} MS</span>
-                        <button type="button" className="prj-icon-btn" title="View Project" onClick={() => setSelectedProject(p)}>
-                          <Eye size={13} />
-                        </button>
-                        {canManage && (
-                          <button type="button" className="prj-icon-btn" title="Edit Project" onClick={() => openEditProject(p)}>
-                            <Edit2 size={13} />
-                          </button>
-                        )}
-                      </div>
+                    <div className="kb-col-body">
+                      {colProjects.length === 0 ? (
+                        <div className="kb-empty">No {col.key.toLowerCase()} projects</div>
+                      ) : (
+                        colProjects.map(p => {
+                          const msTotal = (p.milestones || []).length;
+                          const msDone = (p.milestones || []).filter(m => m.status === 'Completed').length;
+                          return (
+                            <div key={p.id} className="kb-card">
+                              <div className="kb-card-top">
+                                <span className="prj-code-badge">{p.code || p.id}</span>
+                                {p.priority && <span className={`prj-prio-tag prj-prio--${p.priority.toLowerCase()}`}>{p.priority}</span>}
+                              </div>
+                              <div className="kb-card-title">{p.name}</div>
+                              <div className="kb-card-sub">{p.client || 'Internal Enterprise'} · {p.dept}</div>
+                              <div className="kb-card-meta">
+                                <span>{formatDateDDMMYY(p.startDate)} – {formatDateDDMMYY(p.dueDate)}</span>
+                                <span>· {msDone}/{msTotal} MS</span>
+                              </div>
+                              <div className="prj-prog-cell">
+                                <div className="prj-prog-bar" style={{ flex: 1 }}><div className="prj-prog-fill" style={{ width: `${p.progress || 0}%` }} /></div>
+                                <span className="prj-prog-txt">{p.progress || 0}%</span>
+                              </div>
+                              <div className="kb-card-foot">
+                                <div className="prj-owner-cell">
+                                  <span className="prj-avatar prj-avatar--xs">{p.leadAvatar || getInitials(p.lead)}</span>
+                                  <span style={{ fontSize: 12 }}>{p.lead}</span>
+                                </div>
+                                <div className="prj-actions">
+                                  <button type="button" className="prj-icon-btn" title="View Project" onClick={() => setSelectedProject(p)}>
+                                    <Eye size={13} />
+                                  </button>
+                                  {canManage && (
+                                    <>
+                                      <button type="button" className="prj-icon-btn" title="Edit Project" onClick={() => openEditProject(p)}>
+                                        <Edit2 size={13} />
+                                      </button>
+                                      <button type="button" className="prj-icon-btn prj-icon-btn--danger" title="Delete Project" onClick={() => handleDeleteProject(p)}>
+                                        <Trash2 size={13} />
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
                     </div>
                   </div>
                 );
@@ -1112,17 +1144,105 @@ export default function Projects({ initialTab = 'projects' }) {
               </div>
             </div>
 
-            {canManage && (
-              <button
-                type="button"
-                className="prj-btn prj-btn--primary"
-                onClick={() => openNewMilestone(milestoneProjectFilter !== 'All' ? milestoneProjectFilter : '')}
-              >
-                <Plus size={14} /> Add Milestone
-              </button>
-            )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div className="kb-toggle">
+                <button
+                  type="button"
+                  className={`kb-toggle-btn ${milestoneViewMode === 'kanban' ? 'kb-toggle-btn--active' : ''}`}
+                  onClick={() => setMilestoneViewMode('kanban')}
+                  title="Kanban view"
+                >
+                  Kanban
+                </button>
+                <button
+                  type="button"
+                  className={`kb-toggle-btn ${milestoneViewMode === 'table' ? 'kb-toggle-btn--active' : ''}`}
+                  onClick={() => setMilestoneViewMode('table')}
+                  title="List view"
+                >
+                  List
+                </button>
+              </div>
+              {canManage && (
+                <button
+                  type="button"
+                  className="prj-btn prj-btn--primary"
+                  onClick={() => openNewMilestone(milestoneProjectFilter !== 'All' ? milestoneProjectFilter : '')}
+                >
+                  <Plus size={14} /> Add Milestone
+                </button>
+              )}
+            </div>
           </div>
 
+          {milestoneViewMode === 'kanban' ? (
+            <div className="kb-board">
+              {[
+                { key: 'Active', match: s => s === 'Active' || s === 'Upcoming', color: '#2563eb' },
+                { key: 'In Progress', match: s => s === 'In Progress', color: '#7c3aed' },
+                { key: 'Completed', match: s => s === 'Completed', color: '#10b981' },
+                { key: 'Delayed', match: s => s === 'Delayed', color: '#ef4444' },
+              ].map(col => {
+                const colMs = filteredMilestones.filter(m => col.match(m.status || 'Active'));
+                return (
+                  <div key={col.key} className="kb-col">
+                    <div className="kb-col-head">
+                      <span className="kb-col-title">
+                        <span className="kb-col-dot" style={{ background: col.color }} />
+                        {col.key}
+                      </span>
+                      <span className="kb-col-count">{colMs.length}</span>
+                    </div>
+                    <div className="kb-col-body">
+                      {colMs.length === 0 ? (
+                        <div className="kb-empty">No {col.key.toLowerCase()} milestones</div>
+                      ) : (
+                        colMs.map(ms => (
+                          <div key={`${ms.projectId}-${ms.id}`} className="kb-card">
+                            <div className="kb-card-top">
+                              <span className="prj-code-badge">{ms.projectName}</span>
+                              {ms.overdueDays > 0 && <span className="prj-overdue-txt">{ms.overdueDays}d overdue</span>}
+                            </div>
+                            <div className="kb-card-title">{ms.title}</div>
+                            <div className="kb-card-meta">
+                              <span>{formatDateDDMMYY(ms.startDate)} – {formatDateDDMMYY(ms.dueDate)}</span>
+                            </div>
+                            <div className="prj-prog-cell">
+                              <div className="prj-prog-bar" style={{ flex: 1 }}>
+                                <div className="prj-prog-fill" style={{ width: `${ms.progressPct}%`, background: ms.progressPct === 100 ? '#10b981' : '#2563eb' }} />
+                              </div>
+                              <span className="prj-prog-txt">{ms.progressPct}%</span>
+                            </div>
+                            <div className="kb-card-foot">
+                              <div className="prj-owner-cell">
+                                <span className="prj-avatar prj-avatar--xs">{ms.ownerAvatar}</span>
+                                <span style={{ fontSize: 12 }}>{ms.owner}</span>
+                              </div>
+                              <div className="prj-actions">
+                                <button type="button" className="prj-icon-btn" title="Add Micro-Task to Milestone" onClick={() => openNewTask(ms.projectId, ms.id)}>
+                                  <Plus size={13} />
+                                </button>
+                                {canManage && (
+                                  <>
+                                    <button type="button" className="prj-icon-btn" title="Edit Milestone" onClick={() => openEditMilestone(ms)}>
+                                      <Edit2 size={13} />
+                                    </button>
+                                    <button type="button" className="prj-icon-btn prj-icon-btn--danger" title="Delete Milestone" onClick={() => handleDeleteMilestone(ms)}>
+                                      <Trash2 size={13} />
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
           <div className="prj-table-card">
             <div className="prj-table-responsive">
               <table className="prj-table">
@@ -1230,6 +1350,7 @@ export default function Projects({ initialTab = 'projects' }) {
               </table>
             </div>
           </div>
+          )}
         </>
       )}
 
