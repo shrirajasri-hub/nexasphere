@@ -803,19 +803,6 @@ export default function Projects({ initialTab = 'projects' }) {
               <Download size={14} /> Export CSV
             </button>
           )}
-          <button type="button" className="prj-btn prj-btn--outline" onClick={() => openNewTask()}>
-            <Plus size={14} /> Add Micro-Task
-          </button>
-          {canManage && (
-            <>
-              <button type="button" className="prj-btn prj-btn--outline" onClick={() => openNewMilestone()}>
-                <Flag size={14} /> Add Milestone
-              </button>
-              <button type="button" className="prj-btn prj-btn--primary" onClick={openNewProject}>
-                <Plus size={15} /> New Project
-              </button>
-            </>
-          )}
         </div>
       </div>
 
@@ -868,13 +855,6 @@ export default function Projects({ initialTab = 'projects' }) {
           >
             <Flag size={15} /> Milestones <span className="prj-tab-count">{allMilestones.length}</span>
           </button>
-          <button
-            type="button"
-            className={`prj-tab ${activeTab === 'breakdown' ? 'prj-tab--active' : ''}`}
-            onClick={() => setActiveTab('breakdown')}
-          >
-            <GitBranch size={15} /> Project Breakdown
-          </button>
         </div>
 
         <div className="prj-toolbar-right">
@@ -910,23 +890,30 @@ export default function Projects({ initialTab = 'projects' }) {
                 <option value="Completed">Completed</option>
               </select>
             </div>
-            <div className="prj-view-toggle">
-              <button
-                type="button"
-                className={`prj-view-btn ${viewMode === 'table' ? 'prj-view-btn--active' : ''}`}
-                onClick={() => setViewMode('table')}
-                title="Table view"
-              >
-                <ListFilter size={15} />
-              </button>
-              <button
-                type="button"
-                className={`prj-view-btn ${viewMode === 'grid' ? 'prj-view-btn--active' : ''}`}
-                onClick={() => setViewMode('grid')}
-                title="Card view"
-              >
-                <LayoutGrid size={15} />
-              </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div className="prj-view-toggle">
+                <button
+                  type="button"
+                  className={`prj-view-btn ${viewMode === 'table' ? 'prj-view-btn--active' : ''}`}
+                  onClick={() => setViewMode('table')}
+                  title="Table view"
+                >
+                  <ListFilter size={15} />
+                </button>
+                <button
+                  type="button"
+                  className={`prj-view-btn ${viewMode === 'grid' ? 'prj-view-btn--active' : ''}`}
+                  onClick={() => setViewMode('grid')}
+                  title="Card view"
+                >
+                  <LayoutGrid size={15} />
+                </button>
+              </div>
+              {canManage && (
+                <button type="button" className="prj-btn prj-btn--primary" onClick={openNewProject}>
+                  <Plus size={15} /> New Project
+                </button>
+              )}
             </div>
           </div>
 
@@ -1713,11 +1700,6 @@ export default function Projects({ initialTab = 'projects' }) {
                 <button type="button" className="prj-btn prj-btn--primary" onClick={() => saveMilestone(false)}>
                   {editingMilestone ? 'Save Changes' : 'Add'}
                 </button>
-                {!editingMilestone && (
-                  <button type="button" className="prj-btn prj-btn--outline" onClick={() => saveMilestone(true)}>
-                    Add More
-                  </button>
-                )}
                 <button type="button" className="prj-btn prj-btn--ghost" onClick={() => setMilestoneDrawerOpen(false)}>
                   Cancel
                 </button>
