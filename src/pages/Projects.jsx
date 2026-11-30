@@ -1013,12 +1013,27 @@ export default function Projects({ initialTab = 'projects' }) {
             </div>
           ) : (
             <div className="kb-board">
-              {[
-                { key: 'Active', color: '#2563eb' },
-                { key: 'On Hold', color: '#f59e0b' },
-                { key: 'Completed', color: '#10b981' },
-              ].map(col => {
-                const colProjects = filteredProjects.filter(p => (p.status || 'Active') === col.key);
+              {(statusFilter === 'All'
+                ? [
+                    { key: 'Active', color: '#2563eb' },
+                    { key: 'On Hold', color: '#f59e0b' },
+                    { key: 'Completed', color: '#10b981' },
+                  ]
+                : [
+                    {
+                      key: statusFilter,
+                      color:
+                        statusFilter === 'Active' ? '#2563eb'
+                        : statusFilter === 'On Track' || statusFilter === 'Completed' ? '#10b981'
+                        : statusFilter === 'At Risk' || statusFilter === 'On Hold' ? '#f59e0b'
+                        : '#64748b',
+                    },
+                  ]
+              ).map(col => {
+                const colProjects = filteredProjects.filter(
+                  p => (p.status || 'Active') === col.key || p.health === col.key
+                );
+                const isSingleCol = statusFilter !== 'All';
                 return (
                   <div key={col.key} className="kb-col">
                     <div className="kb-col-head">
@@ -1028,7 +1043,7 @@ export default function Projects({ initialTab = 'projects' }) {
                       </span>
                       <span className="kb-col-count">{colProjects.length}</span>
                     </div>
-                    <div className="kb-col-body">
+                    <div className={isSingleCol ? 'kb-col-body kb-col-body--grid' : 'kb-col-body'}>
                       {colProjects.length === 0 ? (
                         <div className="kb-empty">No {col.key.toLowerCase()} projects</div>
                       ) : (

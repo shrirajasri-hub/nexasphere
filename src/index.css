@@ -187,6 +187,11 @@ table th, th {
   flex-direction: column;
   gap: 10px;
 }
+.kb-col-body--grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 12px;
+}
 .kb-card {
   background: #ffffff;
   border: 1px solid #e2e8f0;
