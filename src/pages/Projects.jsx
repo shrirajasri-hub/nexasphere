@@ -115,9 +115,9 @@ export default function Projects({ initialTab = 'projects' }) {
   const [viewMode, setViewMode] = useState('kanban'); // 'kanban' | 'table'
   const [milestoneViewMode, setMilestoneViewMode] = useState('kanban'); // 'kanban' | 'table'
 
-  // Filters
+  // Filters (default to Active projects; user can switch filter for other statuses)
   const [searchQ, setSearchQ] = useState('');
-  const [statusFilter, setStatusFilter] = useState('All');
+  const [statusFilter, setStatusFilter] = useState('Active');
   const [deptFilter, setDeptFilter] = useState('All Departments');
 
   // Milestones & Breakdown tab filters
