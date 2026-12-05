@@ -86,7 +86,8 @@ const DEFAULT_FORM_DATA = {
   esiNumber: '',
   role: 'Employee',
   portalAccess: 'Enabled',
-  reportingManager: ''
+  reportingManager: '',
+  documents: {}
 };
 
 export default function EmployeeMaster() {
@@ -165,7 +166,7 @@ export default function EmployeeMaster() {
 
   // Open Edit Form
   const openEdit = (emp) => {
-    setFormData({ ...emp });
+    setFormData({ ...DEFAULT_FORM_DATA, ...emp, documents: emp.documents || {} });
     setFormErrors({});
     setFormMode('edit');
     setFormTab('personal');
@@ -755,6 +756,10 @@ export default function EmployeeMaster() {
                     <span className="val">{viewingEmployee.ifscCode || '—'}</span>
                   </div>
                   <div className="emp-view-field">
+                    <span className="label">Account Type</span>
+                    <span className="val">{viewingEmployee.accountType || 'Savings'}</span>
+                  </div>
+                  <div className="emp-view-field">
                     <span className="label">PAN Number</span>
                     <span className="val">{viewingEmployee.panNumber || '—'}</span>
                   </div>
@@ -762,9 +767,32 @@ export default function EmployeeMaster() {
                     <span className="label">UAN / PF Number</span>
                     <span className="val">{viewingEmployee.uanNumber || '—'}</span>
                   </div>
+                </div>
+              </div>
+
+              {/* Section 4: Documents & Access */}
+              <div className="emp-view-section">
+                <h4 className="emp-view-section-title">
+                  <Shield size={15} /> Documents & Access Role
+                </h4>
+                <div className="emp-view-grid">
+                  <div className="emp-view-field">
+                    <span className="label">Access & Role</span>
+                    <span className="val">{viewingEmployee.role || 'Employee'}</span>
+                  </div>
                   <div className="emp-view-field">
                     <span className="label">Portal Access Status</span>
                     <span className="val">{viewingEmployee.portalAccess || 'Enabled'}</span>
+                  </div>
+                  <div className="emp-view-field" style={{ gridColumn: 'span 2' }}>
+                    <span className="label">Uploaded Documents</span>
+                    <span className="val">
+                      {viewingEmployee.documents && Object.keys(viewingEmployee.documents).length > 0
+                        ? Object.entries(viewingEmployee.documents)
+                            .map(([docType, info]) => `${docType}: ${typeof info === 'string' ? info : info?.name || 'Uploaded'}`)
+                            .join(' • ')
+                        : 'No documents uploaded'}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -985,7 +1013,12 @@ export default function EmployeeMaster() {
                     formErrors={formErrors}
                   />
                 )}
-                {formTab === 'documents' && <DocumentsTab />}
+                {formTab === 'documents' && (
+                  <DocumentsTab
+                    formData={formData}
+                    updateField={updateField}
+                  />
+                )}
                 {formTab === 'access' && (
                   <AccessTab
                     formData={formData}
@@ -1251,6 +1284,74 @@ function EmploymentTab({ formData, updateField, formErrors, employees = [] }) {
           </select>
         </Field>
       </FormSection>
+
+      <FormSection title="Bank Details">
+        <Field label="Bank Name" required error={formErrors.bankName}>
+          <input
+            className={`emp-input ${formErrors.bankName ? 'input-error' : ''}`}
+            placeholder="e.g. HDFC Bank, SBI, ICICI"
+            value={formData.bankName}
+            onChange={e => updateField('bankName', e.target.value)}
+          />
+        </Field>
+        <Field label="Account Number" required error={formErrors.accountNumber}>
+          <input
+            className={`emp-input ${formErrors.accountNumber ? 'input-error' : ''}`}
+            placeholder="Account number"
+            value={formData.accountNumber}
+            onChange={e => updateField('accountNumber', e.target.value)}
+          />
+        </Field>
+        <Field label="IFSC Code" required error={formErrors.ifscCode}>
+          <input
+            className={`emp-input ${formErrors.ifscCode ? 'input-error' : ''}`}
+            placeholder="IFSC Code"
+            style={{ textTransform: 'uppercase' }}
+            value={formData.ifscCode}
+            onChange={e => updateField('ifscCode', e.target.value)}
+          />
+        </Field>
+        <Field label="Account Type" required error={formErrors.accountType}>
+          <select
+            className={`emp-input ${formErrors.accountType ? 'input-error' : ''}`}
+            value={formData.accountType}
+            onChange={e => updateField('accountType', e.target.value)}
+          >
+            <option value="Savings">Savings</option>
+            <option value="Current">Current</option>
+          </select>
+        </Field>
+      </FormSection>
+
+      <div className="form-section">
+        <h4 className="form-section__title">Documents</h4>
+        <DocumentsTab formData={formData} updateField={updateField} />
+      </div>
+
+      <FormSection title="Access & Role">
+        <Field label="Role / Permission Level">
+          <select
+            className="emp-input"
+            value={formData.role}
+            onChange={e => updateField('role', e.target.value)}
+          >
+            <option>Employee</option>
+            <option>Manager</option>
+            <option>HR Manager</option>
+            <option>Super Admin</option>
+          </select>
+        </Field>
+        <Field label="Self-Service Portal Access">
+          <select
+            className="emp-input"
+            value={formData.portalAccess}
+            onChange={e => updateField('portalAccess', e.target.value)}
+          >
+            <option>Enabled</option>
+            <option>Disabled</option>
+          </select>
+        </Field>
+      </FormSection>
     </div>
   );
 }
@@ -1363,11 +1464,34 @@ function BankTab({ formData, updateField, formErrors = {} }) {
   );
 }
 
-function DocumentsTab() {
+function DocumentsTab({ formData = {}, updateField }) {
   const DOC_TYPES = [
     'Offer Letter', 'Appointment Letter', 'Aadhaar Card',
     'PAN Card', 'Passport', 'Educational Certificate',
   ];
+  const uploadedDocs = formData.documents || {};
+
+  const handleFileChange = (docType, e) => {
+    const file = e.target.files?.[0];
+    if (!file || !updateField) return;
+    updateField('documents', {
+      ...uploadedDocs,
+      [docType]: {
+        name: file.name,
+        size: file.size,
+        uploadedAt: new Date().toISOString().split('T')[0],
+      },
+    });
+    e.target.value = '';
+  };
+
+  const handleRemoveDoc = (docType) => {
+    if (!updateField) return;
+    const next = { ...uploadedDocs };
+    delete next[docType];
+    updateField('documents', next);
+  };
+
   return (
     <div>
       <div className="docs-info-box">
@@ -1375,20 +1499,47 @@ function DocumentsTab() {
         <span>Upload scanned copies or photographs of required documents (PDF, JPG, PNG max 5 MB).</span>
       </div>
       <div className="docs-grid">
-        {DOC_TYPES.map(doc => (
-          <div key={doc} className="doc-upload-card">
-            <div className="doc-upload-card__icon">
-              <FileText size={20} />
+        {DOC_TYPES.map(doc => {
+          const entry = uploadedDocs[doc];
+          const fileName = typeof entry === 'string' ? entry : entry?.name;
+          return (
+            <div key={doc} className="doc-upload-card">
+              <div className="doc-upload-card__icon">
+                <FileText size={20} />
+              </div>
+              <div className="doc-upload-card__body">
+                <p className="doc-upload-card__name">{doc}</p>
+                <p
+                  className="doc-upload-card__status"
+                  style={fileName ? { color: '#059669', fontWeight: 600 } : undefined}
+                >
+                  {fileName || 'No file uploaded'}
+                </p>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <label className="doc-upload-card__btn" style={{ cursor: 'pointer' }}>
+                  <Upload size={13} /> {fileName ? 'Replace' : 'Upload'}
+                  <input
+                    type="file"
+                    accept=".pdf,.jpg,.jpeg,.png"
+                    style={{ display: 'none' }}
+                    onChange={e => handleFileChange(doc, e)}
+                  />
+                </label>
+                {fileName && (
+                  <button
+                    type="button"
+                    className="emp-action-btn emp-action-btn--danger"
+                    title="Remove document"
+                    onClick={() => handleRemoveDoc(doc)}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
             </div>
-            <div className="doc-upload-card__body">
-              <p className="doc-upload-card__name">{doc}</p>
-              <p className="doc-upload-card__status">No file uploaded</p>
-            </div>
-            <button type="button" className="doc-upload-card__btn">
-              <Upload size={13} /> Upload
-            </button>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
