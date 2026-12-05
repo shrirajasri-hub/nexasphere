@@ -87,6 +87,14 @@ const DEFAULT_FORM_DATA = {
   role: 'Employee',
   portalAccess: 'Enabled',
   reportingManager: '',
+  fatherName: '',
+  motherName: '',
+  spouseName: '',
+  permanentAddress: '',
+  city: '',
+  pinCode: '',
+  workLocation: '',
+  dateOfExit: '',
   documents: {}
 };
 
@@ -682,8 +690,16 @@ export default function EmployeeMaster() {
                     <span className="val">{viewingEmployee.branch || 'Headquarters'}</span>
                   </div>
                   <div className="emp-view-field">
+                    <span className="label">Work Location</span>
+                    <span className="val">{viewingEmployee.workLocation || viewingEmployee.branch || '—'}</span>
+                  </div>
+                  <div className="emp-view-field">
                     <span className="label">Date of Joining</span>
                     <span className="val">{formatDateDDMMYY(viewingEmployee.doj)}</span>
+                  </div>
+                  <div className="emp-view-field">
+                    <span className="label">Date of Exit</span>
+                    <span className="val">{viewingEmployee.dateOfExit ? formatDateDDMMYY(viewingEmployee.dateOfExit) : '—'}</span>
                   </div>
                   <div className="emp-view-field">
                     <span className="label">Reporting Manager</span>
@@ -726,9 +742,33 @@ export default function EmployeeMaster() {
                     <span className="label">Blood Group</span>
                     <span className="val">{viewingEmployee.bloodGroup || '—'}</span>
                   </div>
+                  <div className="emp-view-field">
+                    <span className="label">Father Name</span>
+                    <span className="val">{viewingEmployee.fatherName || '—'}</span>
+                  </div>
+                  <div className="emp-view-field">
+                    <span className="label">Mother Name</span>
+                    <span className="val">{viewingEmployee.motherName || '—'}</span>
+                  </div>
+                  <div className="emp-view-field">
+                    <span className="label">Spouse Name</span>
+                    <span className="val">{viewingEmployee.spouseName || '—'}</span>
+                  </div>
                   <div className="emp-view-field" style={{ gridColumn: 'span 2' }}>
                     <span className="label">Current Residential Address</span>
                     <span className="val">{viewingEmployee.currentAddress || '—'}</span>
+                  </div>
+                  <div className="emp-view-field" style={{ gridColumn: 'span 2' }}>
+                    <span className="label">Permanent Address</span>
+                    <span className="val">{viewingEmployee.permanentAddress || '—'}</span>
+                  </div>
+                  <div className="emp-view-field">
+                    <span className="label">City</span>
+                    <span className="val">{viewingEmployee.city || '—'}</span>
+                  </div>
+                  <div className="emp-view-field">
+                    <span className="label">Pin Code</span>
+                    <span className="val">{viewingEmployee.pinCode || '—'}</span>
                   </div>
                   <div className="emp-view-field" style={{ gridColumn: 'span 2' }}>
                     <span className="label">Emergency Contact</span>
@@ -1131,6 +1171,62 @@ function PersonalInfoTab({ formData, updateField, formErrors }) {
         </Field>
       </FormSection>
 
+      <FormSection title="Family Details">
+        <Field label="Father Name">
+          <input
+            className="emp-input"
+            placeholder="Father's full name"
+            value={formData.fatherName}
+            onChange={e => updateField('fatherName', e.target.value)}
+          />
+        </Field>
+        <Field label="Mother Name">
+          <input
+            className="emp-input"
+            placeholder="Mother's full name"
+            value={formData.motherName}
+            onChange={e => updateField('motherName', e.target.value)}
+          />
+        </Field>
+        <Field label="Spouse Name">
+          <input
+            className="emp-input"
+            placeholder="If applicable"
+            value={formData.spouseName}
+            onChange={e => updateField('spouseName', e.target.value)}
+          />
+        </Field>
+      </FormSection>
+
+      <FormSection title="Permanent Address">
+        <Field label="Permanent Address" span={2}>
+          <textarea
+            className="emp-input"
+            rows={2}
+            placeholder="Address"
+            style={{ resize: 'vertical', minHeight: 56 }}
+            value={formData.permanentAddress}
+            onChange={e => updateField('permanentAddress', e.target.value)}
+          />
+        </Field>
+        <Field label="City">
+          <input
+            className="emp-input"
+            placeholder="City"
+            value={formData.city}
+            onChange={e => updateField('city', e.target.value)}
+          />
+        </Field>
+        <Field label="Pin Code">
+          <input
+            className="emp-input"
+            placeholder="Pin code"
+            value={formData.pinCode}
+            onChange={e => updateField('pinCode', e.target.value)}
+          />
+        </Field>
+      </FormSection>
+
       <FormSection title="Emergency Contact">
         <Field label="Emergency Contact Person">
           <input
@@ -1282,6 +1378,33 @@ function EmploymentTab({ formData, updateField, formErrors, employees = [] }) {
               <option key={mgr} value={mgr}>{mgr}</option>
             ))}
           </select>
+        </Field>
+        <Field label="Work Location">
+          <select
+            className="emp-input"
+            value={formData.workLocation}
+            onChange={e => updateField('workLocation', e.target.value)}
+          >
+            <option value="">Select Work Location (Office / Site / Branch)</option>
+            <option>Headquarters (Bangalore)</option>
+            <option>Whitefield Plant (Bangalore)</option>
+            <option>Branch Mumbai</option>
+            <option>Branch Delhi</option>
+            <option>Site / Client Location</option>
+            <option>Remote</option>
+          </select>
+        </Field>
+        <Field label="Date of Exit">
+          <input
+            className="emp-input"
+            type="date"
+            title="Required when employee exits"
+            value={formData.dateOfExit}
+            onChange={e => updateField('dateOfExit', e.target.value)}
+          />
+          <span style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+            Required when employee exits
+          </span>
         </Field>
       </FormSection>
 
