@@ -3,7 +3,8 @@ import {
   LayoutDashboard, Users, User, Clock, CalendarDays, FolderKanban,
   CheckSquare, Timer, BarChart3, Bell, BookOpen, Settings,
   ChevronDown, ChevronRight, Shield, Globe, Database,
-  Briefcase, Building2, FileText, UserCheck, Layers, Flag
+  Briefcase, Building2, FileText, UserCheck, Layers, Flag,
+  PlusCircle, History, ShieldCheck
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import Logo from './Logo';
@@ -12,17 +13,58 @@ import { useTheme } from '../context/ThemeContext';
 import { triggerPlannedFeatureModal } from './YetToBeDevelopedModal';
 import './Sidebar.css';
 
-// ─── Scope Control: Active modules per role (everything project-related under Projects menu only) ───
+// ─── Scope Control: Active modules per role ───
 const isInScope = (path, role) => {
-  if (role === 'employee') return path === '/leave' || path === '/projects';
+  const isTimesheetEmp =
+    path === '/timesheets' ||
+    path === '/timesheets/entry' ||
+    path === '/timesheets/history';
+  const isTimesheetApproval =
+    path === '/timesheet-approval' ||
+    path === '/timesheet-approval/pending' ||
+    path === '/timesheet-approval/history';
+
+  if (role === 'employee') {
+    return path === '/leave' || path === '/projects' || isTimesheetEmp;
+  }
   if (role === 'supervisor' || role === 'manager') {
-    return path === '/leave' || path === '/my-leave' || path === '/on-behalf-leave' || path === '/projects';
+    return (
+      path === '/leave' ||
+      path === '/my-leave' ||
+      path === '/on-behalf-leave' ||
+      path === '/projects' ||
+      isTimesheetEmp ||
+      isTimesheetApproval
+    );
   }
   if (role === 'hr') {
     return path === '/masters/employees' || path === '/employees';
   }
   // Admin / Super Admin
-  return path === '/masters/employees' || path === '/employees' || path === '/projects';
+  return (
+    path === '/masters/employees' ||
+    path === '/employees' ||
+    path === '/projects' ||
+    isTimesheetEmp ||
+    isTimesheetApproval
+  );
+};
+
+const TIMESHEET_MANAGEMENT_GROUP = {
+  icon: Timer,
+  label: 'Timesheet Management',
+  to: '/timesheets',
+  children: [
+    { icon: LayoutDashboard, label: 'My Timesheets',     to: '/timesheets' },
+    { icon: PlusCircle,      label: 'Timesheet Entry',   to: '/timesheets/entry' },
+    { icon: History,         label: 'Timesheet History', to: '/timesheets/history' },
+  ],
+};
+
+const TIMESHEET_APPROVAL_ITEM = {
+  icon: ShieldCheck,
+  label: 'Timesheet Approval',
+  to: '/timesheet-approval',
 };
 
 const EMPLOYEE_NAV = [
@@ -30,7 +72,7 @@ const EMPLOYEE_NAV = [
   { icon: CalendarDays,    label: 'Apply Leave',     to: '/leave', badge: 'Apply' },
   { icon: Clock,           label: 'My Attendance',   to: '/attendance' },
   { icon: FolderKanban,    label: 'My Projects',     to: '/projects' },
-  { icon: Timer,           label: 'My Timesheets',   to: '/timesheets' },
+  TIMESHEET_MANAGEMENT_GROUP,
   { icon: User,            label: 'My Profile',      to: '/profile' },
   { icon: Bell,            label: 'Notifications',   to: '/notifications', badge: 3 },
 ];
@@ -42,7 +84,8 @@ const SUPERVISOR_NAV = [
   { icon: UserCheck,       label: 'On Behalf Of Leave',  to: '/on-behalf-leave' },
   { icon: Clock,           label: 'Attendance Review',   to: '/attendance' },
   { icon: FolderKanban,    label: 'Projects',            to: '/projects' },
-  { icon: Timer,           label: 'Timesheets Signoff',  to: '/timesheets' },
+  TIMESHEET_MANAGEMENT_GROUP,
+  TIMESHEET_APPROVAL_ITEM,
   { icon: User,            label: 'My Profile',          to: '/profile' },
   { icon: Bell,            label: 'Notifications',       to: '/notifications', badge: 2 },
 ];
@@ -53,7 +96,8 @@ const ADMIN_NAV = [
   { icon: Clock,           label: 'Attendance',       to: '/attendance' },
   { icon: CalendarDays,    label: 'Leave Management', to: '/leave' },
   { icon: FolderKanban,    label: 'Projects',         to: '/projects' },
-  { icon: Timer,           label: 'Timesheets',       to: '/timesheets' },
+  TIMESHEET_MANAGEMENT_GROUP,
+  TIMESHEET_APPROVAL_ITEM,
   { icon: BarChart3,       label: 'Reports & MIS',    to: '/reports' },
   { icon: Bell,            label: 'Notifications',    to: '/notifications', badge: 5 },
   {
@@ -78,7 +122,10 @@ const ADMIN_NAV = [
 
 export default function Sidebar({ collapsed }) {
   const location = useLocation();
-  const [openMenus, setOpenMenus] = useState({ '/masters': true });
+  const [openMenus, setOpenMenus] = useState({
+    '/masters': true,
+    '/timesheets': true,
+  });
   const [currentUser, setCurrentUser] = useState(() => {
     try {
       const saved = localStorage.getItem('nexa_auth');
@@ -193,6 +240,7 @@ export default function Sidebar({ collapsed }) {
                         <NavLink
                           key={child.to}
                           to={child.to}
+                          end
                           className={({ isActive }) =>
                             `sidebar__subitem ${isActive ? 'sidebar__subitem--active' : ''}`
                           }

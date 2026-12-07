@@ -4,7 +4,8 @@ import Login from './pages/Login';
 import LeaveManagement from './pages/LeaveManagement';
 import EmployeeMaster from './pages/masters/EmployeeMaster';
 import Projects from './pages/Projects';
-import Tasks from './pages/Tasks';
+import Timesheets from './pages/Timesheets';
+import TimesheetApproval from './pages/TimesheetApproval';
 import UnderDevelopment from './pages/UnderDevelopment';
 
 import Layout from './components/Layout';
@@ -29,11 +30,16 @@ function App() {
           <Route path="/projects" element={<Projects key="projects-main" initialTab="projects" />} />
           <Route path="/milestones" element={<Navigate to="/projects" replace />} />
           <Route path="/tasks" element={<Navigate to="/projects" replace />} />
+          <Route path="/timesheets" element={<Timesheets key="ts-dashboard" initialView="dashboard" />} />
+          <Route path="/timesheets/entry" element={<Timesheets key="ts-entry" initialView="entry" />} />
+          <Route path="/timesheets/history" element={<Timesheets key="ts-history" initialView="history" />} />
+          <Route path="/timesheet-approval" element={<TimesheetApproval key="tsa-dashboard" initialView="dashboard" />} />
+          <Route path="/timesheet-approval/pending" element={<TimesheetApproval key="tsa-pending" initialView="pending" />} />
+          <Route path="/timesheet-approval/history" element={<TimesheetApproval key="tsa-history" initialView="history" />} />
 
           {/* Under Development Pages (Hidden until later phases) */}
           <Route path="/dashboard" element={<UnderDevelopment pageName="Dashboard" />} />
           <Route path="/attendance" element={<UnderDevelopment pageName="Attendance" />} />
-          <Route path="/timesheets" element={<UnderDevelopment pageName="Timesheets" />} />
           <Route path="/reports" element={<UnderDevelopment pageName="Reports & MIS" />} />
           <Route path="/notifications" element={<UnderDevelopment pageName="Notifications" />} />
           <Route path="/profile" element={<UnderDevelopment pageName="Employee Profile" />} />
