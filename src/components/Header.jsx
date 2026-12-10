@@ -24,6 +24,8 @@ const PAGE_TITLES = {
   '/timesheet-approval/history': { title: 'Approval History',      sub: 'Audit trail of approved and rejected team timesheet submissions' },
   '/reports':            { title: 'Reports & MIS',    sub: 'Executive analytics and workforce insights' },
   '/masters/employees':  { title: 'Employee Master',  sub: 'Add, view and manage enterprise employee records' },
+  '/masters/customers':  { title: 'Customer Master',  sub: 'Manage enterprise client accounts, project sponsors & GST details' },
+  '/masters/holidays':   { title: 'Holiday Calendar', sub: 'Manage corporate holidays, regional dates & leave waivers' },
   '/masters/departments':{ title: 'Department Master',sub: 'Manage departments and organizational hierarchy' },
   '/profile':            { title: 'Employee Profile', sub: 'Employee personal dossier, organization hierarchy & self-service' },
 };

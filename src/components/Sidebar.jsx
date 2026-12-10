@@ -38,12 +38,19 @@ const isInScope = (path, role) => {
     );
   }
   if (role === 'hr') {
-    return path === '/masters/employees' || path === '/employees';
+    return (
+      path === '/masters/employees' ||
+      path === '/employees' ||
+      path === '/masters/customers' ||
+      path === '/masters/holidays'
+    );
   }
   // Admin / Super Admin
   return (
     path === '/masters/employees' ||
     path === '/employees' ||
+    path === '/masters/customers' ||
+    path === '/masters/holidays' ||
     path === '/projects' ||
     isTimesheetEmp ||
     isTimesheetApproval

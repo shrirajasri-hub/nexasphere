@@ -3,6 +3,8 @@ import Home from './pages/Home';
 import Login from './pages/Login';
 import LeaveManagement from './pages/LeaveManagement';
 import EmployeeMaster from './pages/masters/EmployeeMaster';
+import CustomerMaster from './pages/masters/CustomerMaster';
+import HolidayMaster from './pages/masters/HolidayMaster';
 import Projects from './pages/Projects';
 import Timesheets from './pages/Timesheets';
 import TimesheetApproval from './pages/TimesheetApproval';
@@ -24,6 +26,8 @@ function App() {
           {/* Active Enabled Pages */}
           <Route path="/employees" element={<EmployeeMaster />} />
           <Route path="/masters/employees" element={<EmployeeMaster />} />
+          <Route path="/masters/customers" element={<CustomerMaster />} />
+          <Route path="/masters/holidays" element={<HolidayMaster />} />
           <Route path="/leave" element={<LeaveManagement key="leave-main" />} />
           <Route path="/my-leave" element={<LeaveManagement key="leave-personal" personalMode />} />
           <Route path="/on-behalf-leave" element={<LeaveManagement key="leave-on-behalf" onBehalfMode />} />
@@ -51,8 +55,6 @@ function App() {
           <Route path="/masters/teams" element={<UnderDevelopment pageName="Teams Master" />} />
           <Route path="/masters/designations" element={<UnderDevelopment pageName="Designation Master" />} />
           <Route path="/masters/branches" element={<UnderDevelopment pageName="Branch / Location Master" />} />
-          <Route path="/masters/customers" element={<UnderDevelopment pageName="Customer Master" />} />
-          <Route path="/masters/holidays" element={<UnderDevelopment pageName="Holiday Calendar" />} />
           <Route path="/masters/leave-policy" element={<UnderDevelopment pageName="Leave Policy Master" />} />
           <Route path="/masters/documents" element={<UnderDevelopment pageName="Document Types Master" />} />
           <Route path="/masters/roles" element={<UnderDevelopment pageName="Roles & Permissions" />} />
