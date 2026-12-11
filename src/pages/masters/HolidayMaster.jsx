@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import {
   CalendarDays, Search, Plus, Edit2, Trash2, Calendar,
-  MapPin, CheckCircle2, Clock, X, Eye, Save, ShieldCheck
+  MapPin, CheckCircle2, Clock, X, Eye, Save, ShieldCheck, RotateCcw
 } from 'lucide-react';
 import './MastersCommon.css';
 import './EmployeeMaster.css';
@@ -52,6 +52,32 @@ function formatDateDDMMYY(dateStr) {
     return `${parts[2].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[0].slice(-2)}`;
   }
   return dateStr;
+}
+
+function calculateDayCount(fromDate, toDate) {
+  if (!fromDate) return 0;
+  const start = new Date(`${fromDate}T12:00:00`);
+  const end = new Date(`${(toDate || fromDate)}T12:00:00`);
+  if (isNaN(start.getTime()) || isNaN(end.getTime()) || end < start) return 0;
+  return Math.round((end - start) / 86400000) + 1;
+}
+
+function formatHolidayRange(fromDate, toDate) {
+  const start = fromDate;
+  const end = toDate || fromDate;
+  if (!start) return '—';
+  if (!end || start === end) return formatDateDDMMYY(start);
+  return `${formatDateDDMMYY(start)} – ${formatDateDDMMYY(end)}`;
+}
+
+function formatDayLabel(fromDate, toDate) {
+  const start = fromDate;
+  const end = toDate || fromDate;
+  if (!start) return '—';
+  const startDay = getDayFromDate(start);
+  if (!end || start === end) return startDay;
+  const endDay = getDayFromDate(end);
+  return `${startDay.slice(0, 3)} – ${endDay.slice(0, 3)}`;
 }
 
 const INITIAL_HOLIDAYS_2026 = [
@@ -213,6 +239,8 @@ const INITIAL_HOLIDAYS_2026 = [
 
 const DEFAULT_FORM_DATA = {
   code: '',
+  fromDate: '2026-12-31',
+  toDate: '2026-12-31',
   date: '2026-12-31',
   day: 'Thursday',
   name: '',
@@ -232,20 +260,35 @@ export default function HolidayMaster() {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.map((h, i) => ({
-            ...DEFAULT_FORM_DATA,
-            ...h,
-            code: h.code || `HOL-${String(i + 1).padStart(3, '0')}`,
-          }));
+          return parsed.map((h, i) => {
+            const fromD = h.fromDate || h.date || '2026-01-01';
+            const toD = h.toDate || fromD;
+            return {
+              ...DEFAULT_FORM_DATA,
+              ...h,
+              fromDate: fromD,
+              toDate: toD,
+              date: fromD,
+              daysCount: h.daysCount || calculateDayCount(fromD, toD) || 1,
+              code: h.code || `HOL-${String(i + 1).padStart(3, '0')}`,
+            };
+          });
         }
       }
     } catch {
       // ignore
     }
-    return INITIAL_HOLIDAYS_2026;
+    return INITIAL_HOLIDAYS_2026.map(h => ({
+      ...h,
+      fromDate: h.date,
+      toDate: h.date,
+      daysCount: 1,
+    }));
   });
 
   const [selectedYear, setSelectedYear] = useState('2026');
+  const [filterFromDate, setFilterFromDate] = useState('');
+  const [filterToDate, setFilterToDate] = useState('');
   const [searchQ, setSearchQ] = useState('');
   const [typeFilter, setTypeFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
@@ -274,7 +317,7 @@ export default function HolidayMaster() {
   const yearOptions = useMemo(() => {
     const years = new Set(['2025', '2026', '2027']);
     holidays.forEach(h => {
-      const yr = String(h.date || '').slice(0, 4);
+      const yr = String(h.fromDate || h.date || '').slice(0, 4);
       if (/^\d{4}$/.test(yr)) years.add(yr);
     });
     return Array.from(years).sort();
@@ -284,23 +327,36 @@ export default function HolidayMaster() {
     const q = searchQ.toLowerCase().trim();
     return holidays
       .filter(h => {
-        const matchesYear = selectedYear === 'All' || String(h.date || '').startsWith(selectedYear);
+        const hFrom = h.fromDate || h.date || '';
+        const hTo = h.toDate || hFrom;
+        const matchesYear =
+          selectedYear === 'All' ||
+          hFrom.startsWith(selectedYear) ||
+          hTo.startsWith(selectedYear);
+        const matchesRange =
+          (!filterFromDate || hTo >= filterFromDate) &&
+          (!filterToDate || hFrom <= filterToDate);
         const matchesSearch =
           !q ||
           (h.name || '').toLowerCase().includes(q) ||
           (h.code || '').toLowerCase().includes(q) ||
-          (h.date || '').toLowerCase().includes(q) ||
+          hFrom.toLowerCase().includes(q) ||
+          hTo.toLowerCase().includes(q) ||
           (h.branches || '').toLowerCase().includes(q);
         const matchesType = typeFilter === 'All' || h.type === typeFilter;
         const matchesStatus = statusFilter === 'All' || (h.status || 'Active') === statusFilter;
-        return matchesYear && matchesSearch && matchesType && matchesStatus;
+        return matchesYear && matchesRange && matchesSearch && matchesType && matchesStatus;
       })
-      .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-  }, [holidays, selectedYear, searchQ, typeFilter, statusFilter]);
+      .sort((a, b) => (a.fromDate || a.date || '').localeCompare(b.fromDate || b.date || ''));
+  }, [holidays, selectedYear, filterFromDate, filterToDate, searchQ, typeFilter, statusFilter]);
 
   const yearScoped = useMemo(() => {
     if (selectedYear === 'All') return holidays;
-    return holidays.filter(h => String(h.date || '').startsWith(selectedYear));
+    return holidays.filter(h => {
+      const hFrom = h.fromDate || h.date || '';
+      const hTo = h.toDate || hFrom;
+      return hFrom.startsWith(selectedYear) || hTo.startsWith(selectedYear);
+    });
   }, [holidays, selectedYear]);
 
   const handleOpenAdd = () => {
@@ -313,6 +369,8 @@ export default function HolidayMaster() {
     setFormData({
       ...DEFAULT_FORM_DATA,
       code: `HOL-${String(maxNum + 1).padStart(3, '0')}`,
+      fromDate: defaultDate,
+      toDate: defaultDate,
       date: defaultDate,
       day: getDayFromDate(defaultDate),
     });
@@ -323,10 +381,15 @@ export default function HolidayMaster() {
 
   const handleOpenEdit = (item) => {
     setEditItem(item);
+    const fromD = item.fromDate || item.date || '';
+    const toD = item.toDate || fromD;
     setFormData({
       ...DEFAULT_FORM_DATA,
       ...item,
-      day: item.day || getDayFromDate(item.date),
+      fromDate: fromD,
+      toDate: toD,
+      date: fromD,
+      day: item.day || getDayFromDate(fromD),
     });
     setFormErrors({});
     setFormTab('details');
@@ -337,13 +400,20 @@ export default function HolidayMaster() {
   const updateField = (key, value) => {
     setFormData(prev => {
       const next = { ...prev, [key]: value };
-      if (key === 'date') {
+      if (key === 'fromDate') {
+        next.date = value;
         next.day = getDayFromDate(value);
+        if (!prev.toDate || prev.toDate < value) {
+          next.toDate = value;
+        }
       }
       return next;
     });
     if (formErrors[key]) {
       setFormErrors(prev => ({ ...prev, [key]: '' }));
+    }
+    if ((key === 'fromDate' || key === 'toDate') && formErrors.toDate) {
+      setFormErrors(prev => ({ ...prev, toDate: '' }));
     }
   };
 
@@ -355,26 +425,39 @@ export default function HolidayMaster() {
     }
   };
 
+  const formDaysCount = useMemo(
+    () => calculateDayCount(formData.fromDate, formData.toDate),
+    [formData.fromDate, formData.toDate]
+  );
+
   const handleSubmit = (e) => {
     e.preventDefault();
     const errs = {};
-    if (!formData.date) errs.date = 'Holiday date is required';
+    if (!formData.fromDate) errs.fromDate = 'From date is required';
+    if (!formData.toDate) errs.toDate = 'To date is required';
+    if (formData.fromDate && formData.toDate && formData.toDate < formData.fromDate) {
+      errs.toDate = 'To date cannot be earlier than From date';
+    }
     if (!formData.name.trim()) errs.name = 'Holiday / Festival title is required';
     if (!formData.type) errs.type = 'Holiday classification is required';
     if (!formData.branches.trim()) errs.branches = 'Applicable branch / location is required';
 
     if (Object.keys(errs).length > 0) {
       setFormErrors(errs);
-      if (errs.date || errs.name || errs.type) setFormTab('details');
+      if (errs.fromDate || errs.toDate || errs.name || errs.type) setFormTab('details');
       else setFormTab('applicability');
       return;
     }
 
     const compiled = {
       ...formData,
+      fromDate: formData.fromDate,
+      toDate: formData.toDate || formData.fromDate,
+      date: formData.fromDate,
+      daysCount: calculateDayCount(formData.fromDate, formData.toDate) || 1,
       name: formData.name.trim(),
       branches: formData.branches.trim(),
-      day: getDayFromDate(formData.date),
+      day: formatDayLabel(formData.fromDate, formData.toDate),
       notes: (formData.notes || '').trim(),
     };
 
@@ -411,7 +494,12 @@ export default function HolidayMaster() {
             <Calendar size={22} />
           </div>
           <div>
-            <div className="master-stat-card__val">{yearScoped.filter(h => (h.status || 'Active') === 'Active').length} Days</div>
+            <div className="master-stat-card__val">
+              {yearScoped
+                .filter(h => (h.status || 'Active') === 'Active')
+                .reduce((sum, h) => sum + (h.daysCount || calculateDayCount(h.fromDate || h.date, h.toDate) || 1), 0)}{' '}
+              Days
+            </div>
             <div className="master-stat-card__label">
               Total Active Holidays ({selectedYear === 'All' ? 'All Years' : selectedYear})
             </div>
@@ -500,6 +588,42 @@ export default function HolidayMaster() {
             <option value="Active">Active</option>
             <option value="Inactive">Inactive</option>
           </select>
+
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: '#64748b' }}>From</span>
+            <input
+              type="date"
+              value={filterFromDate}
+              onChange={(e) => setFilterFromDate(e.target.value)}
+              className="master-filter-select"
+              title="Filter holidays from date"
+            />
+            <span style={{ fontSize: 12, fontWeight: 600, color: '#64748b' }}>To</span>
+            <input
+              type="date"
+              value={filterToDate}
+              onChange={(e) => setFilterToDate(e.target.value)}
+              className="master-filter-select"
+              title="Filter holidays to date"
+            />
+            {(filterFromDate || filterToDate || typeFilter !== 'All' || statusFilter !== 'All' || searchQ) && (
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ padding: '7px 10px', fontSize: 12 }}
+                title="Reset filters"
+                onClick={() => {
+                  setFilterFromDate('');
+                  setFilterToDate('');
+                  setTypeFilter('All');
+                  setStatusFilter('All');
+                  setSearchQ('');
+                }}
+              >
+                <RotateCcw size={13} /> Reset
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="master-toolbar__right">
@@ -556,6 +680,9 @@ export default function HolidayMaster() {
                 ) : (
                   filtered.map(h => {
                     const st = TYPE_STYLE_MAP[h.type] || TYPE_STYLE_MAP['Gazetted Holiday'];
+                    const hFrom = h.fromDate || h.date;
+                    const hTo = h.toDate || hFrom;
+                    const days = h.daysCount || calculateDayCount(hFrom, hTo) || 1;
                     return (
                       <tr key={h.id}>
                         <td>
@@ -564,10 +691,17 @@ export default function HolidayMaster() {
                           </span>
                         </td>
                         <td style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>
-                          {formatDateDDMMYY(h.date)}
+                          <div>{formatHolidayRange(hFrom, hTo)}</div>
+                          {days > 1 && (
+                            <span style={{ fontSize: 11, color: '#2563eb', fontWeight: 700 }}>
+                              {days} days
+                            </span>
+                          )}
                         </td>
                         <td>
-                          <strong style={{ color: 'var(--gray-800)' }}>{h.day}</strong>
+                          <strong style={{ color: 'var(--gray-800)' }}>
+                            {formatDayLabel(hFrom, hTo)}
+                          </strong>
                         </td>
                         <td>
                           <strong style={{ color: 'var(--navy-900)', fontSize: '13.5px' }}>{h.name}</strong>
@@ -652,7 +786,10 @@ export default function HolidayMaster() {
                         </div>
                         <div className="kb-card-title">{h.name}</div>
                         <div className="kb-card-sub">
-                          {formatDateDDMMYY(h.date)} · {h.day}
+                          {formatHolidayRange(h.fromDate || h.date, h.toDate)} · {formatDayLabel(h.fromDate || h.date, h.toDate)}
+                          {(h.daysCount || calculateDayCount(h.fromDate || h.date, h.toDate) || 1) > 1
+                            ? ` (${h.daysCount || calculateDayCount(h.fromDate || h.date, h.toDate)} days)`
+                            : ''}
                         </div>
                         <div className="kb-card-meta">
                           <span>{h.branches}</span>
@@ -702,7 +839,7 @@ export default function HolidayMaster() {
                     </span>
                   </div>
                   <p className="emp-view-desig">
-                    {formatDateDDMMYY(viewingItem.date)} ({viewingItem.day}) • <span className="emp-view-dept">{viewingItem.type}</span>
+                    {formatHolidayRange(viewingItem.fromDate || viewingItem.date, viewingItem.toDate)} ({formatDayLabel(viewingItem.fromDate || viewingItem.date, viewingItem.toDate)}) • <span className="emp-view-dept">{viewingItem.type}</span>
                   </p>
                   <p className="emp-view-id">Holiday Code: <strong>{viewingItem.code}</strong></p>
                 </div>
@@ -724,12 +861,19 @@ export default function HolidayMaster() {
                 </h4>
                 <div className="emp-view-grid">
                   <div className="emp-view-field">
-                    <span className="label">Holiday Date</span>
-                    <span className="val">{formatDateDDMMYY(viewingItem.date)}</span>
+                    <span className="label">From Date</span>
+                    <span className="val">{formatDateDDMMYY(viewingItem.fromDate || viewingItem.date)}</span>
                   </div>
                   <div className="emp-view-field">
-                    <span className="label">Day of Week</span>
-                    <span className="val">{viewingItem.day}</span>
+                    <span className="label">To Date</span>
+                    <span className="val">{formatDateDDMMYY(viewingItem.toDate || viewingItem.fromDate || viewingItem.date)}</span>
+                  </div>
+                  <div className="emp-view-field">
+                    <span className="label">Day(s) &amp; Duration</span>
+                    <span className="val">
+                      {formatDayLabel(viewingItem.fromDate || viewingItem.date, viewingItem.toDate)} ({viewingItem.daysCount || calculateDayCount(viewingItem.fromDate || viewingItem.date, viewingItem.toDate) || 1}{' '}
+                      {(viewingItem.daysCount || calculateDayCount(viewingItem.fromDate || viewingItem.date, viewingItem.toDate) || 1) === 1 ? 'Day' : 'Days'})
+                    </span>
                   </div>
                   <div className="emp-view-field">
                     <span className="label">Classification</span>
@@ -809,7 +953,7 @@ export default function HolidayMaster() {
                     <CalendarDays size={26} />
                   </div>
                   <span style={{ fontSize: 11, fontWeight: 700, color: '#475569' }}>
-                    {String(formData.date || '2026').slice(0, 4)} Calendar
+                    {String(formData.fromDate || '2026').slice(0, 4)} Calendar
                   </span>
                 </div>
                 <div className="emp-form-banner__ids">
@@ -836,12 +980,22 @@ export default function HolidayMaster() {
                     </select>
                   </div>
                   <div className="emp-form-field emp-form-field--inline">
-                    <label>Holiday Date <span className="req">*</span></label>
+                    <label>From Date <span className="req">*</span></label>
                     <input
                       type="date"
-                      className={`emp-input ${formErrors.date ? 'input-error' : ''}`}
-                      value={formData.date}
-                      onChange={e => updateField('date', e.target.value)}
+                      className={`emp-input ${formErrors.fromDate ? 'input-error' : ''}`}
+                      value={formData.fromDate}
+                      onChange={e => updateField('fromDate', e.target.value)}
+                    />
+                  </div>
+                  <div className="emp-form-field emp-form-field--inline">
+                    <label>To Date <span className="req">*</span></label>
+                    <input
+                      type="date"
+                      min={formData.fromDate || undefined}
+                      className={`emp-input ${formErrors.toDate ? 'input-error' : ''}`}
+                      value={formData.toDate}
+                      onChange={e => updateField('toDate', e.target.value)}
                     />
                   </div>
                 </div>
@@ -870,15 +1024,19 @@ export default function HolidayMaster() {
                       <Field label="Holiday / Festival Title" required span={2} error={formErrors.name}>
                         <input
                           className={`emp-input ${formErrors.name ? 'input-error' : ''}`}
-                          placeholder="e.g. Eid-ul-Fitr / Diwali / Foundation Day"
+                          placeholder="e.g. Eid-ul-Fitr / Diwali / Pongal Break"
                           value={formData.name}
                           onChange={e => updateField('name', e.target.value)}
                         />
                       </Field>
-                      <Field label="Day of Week (Auto)">
+                      <Field label="Duration & Day(s) (Auto)">
                         <input
                           className="emp-input emp-input--disabled"
-                          value={formData.day}
+                          value={
+                            formDaysCount > 0
+                              ? `${formDaysCount} ${formDaysCount === 1 ? 'Day' : 'Days'} (${formatDayLabel(formData.fromDate, formData.toDate)})`
+                              : 'Invalid range'
+                          }
                           disabled
                           readOnly
                         />
@@ -894,18 +1052,27 @@ export default function HolidayMaster() {
                           ))}
                         </select>
                       </Field>
-                      <Field label="Holiday Date" required error={formErrors.date}>
+                      <Field label="From Date" required error={formErrors.fromDate}>
                         <input
                           type="date"
-                          className={`emp-input ${formErrors.date ? 'input-error' : ''}`}
-                          value={formData.date}
-                          onChange={e => updateField('date', e.target.value)}
+                          className={`emp-input ${formErrors.fromDate ? 'input-error' : ''}`}
+                          value={formData.fromDate}
+                          onChange={e => updateField('fromDate', e.target.value)}
                         />
                       </Field>
-                      <Field label="Year">
+                      <Field label="To Date" required error={formErrors.toDate}>
+                        <input
+                          type="date"
+                          min={formData.fromDate || undefined}
+                          className={`emp-input ${formErrors.toDate ? 'input-error' : ''}`}
+                          value={formData.toDate}
+                          onChange={e => updateField('toDate', e.target.value)}
+                        />
+                      </Field>
+                      <Field label="Calendar Year">
                         <input
                           className="emp-input emp-input--disabled"
-                          value={String(formData.date || '').slice(0, 4) || '—'}
+                          value={String(formData.fromDate || '').slice(0, 4) || '—'}
                           disabled
                           readOnly
                         />
