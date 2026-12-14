@@ -26,7 +26,8 @@ const PAGE_TITLES = {
   '/masters/employees':  { title: 'Employee Master',  sub: 'Add, view and manage enterprise employee records' },
   '/masters/customers':  { title: 'Customer Master',  sub: 'Manage enterprise client accounts, project sponsors & GST details' },
   '/masters/holidays':   { title: 'Holiday Calendar', sub: 'Manage corporate holidays, regional dates & leave waivers' },
-  '/masters/departments':{ title: 'Department Master',sub: 'Manage departments and organizational hierarchy' },
+  '/masters/departments':{ title: 'Division Master',       sub: 'Create enterprise divisions and manage nested departments' },
+  '/masters/teams':      { title: 'Teams Master',          sub: 'Manage functional squads, team leads, and mapped rosters' },
   '/profile':            { title: 'Employee Profile', sub: 'Employee personal dossier, organization hierarchy & self-service' },
 };
 

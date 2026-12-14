@@ -42,7 +42,9 @@ const isInScope = (path, role) => {
       path === '/masters/employees' ||
       path === '/employees' ||
       path === '/masters/customers' ||
-      path === '/masters/holidays'
+      path === '/masters/holidays' ||
+      path === '/masters/departments' ||
+      path === '/masters/teams'
     );
   }
   // Admin / Super Admin
@@ -51,6 +53,8 @@ const isInScope = (path, role) => {
     path === '/employees' ||
     path === '/masters/customers' ||
     path === '/masters/holidays' ||
+    path === '/masters/departments' ||
+    path === '/masters/teams' ||
     path === '/projects' ||
     isTimesheetEmp ||
     isTimesheetApproval
@@ -112,8 +116,8 @@ const ADMIN_NAV = [
     children: [
       { icon: Building2,    label: 'Tenant Master',      to: '/masters/tenants' },
       { icon: Users,        label: 'Employee Master',    to: '/masters/employees' },
-      { icon: Building2,    label: 'Department Master',  to: '/masters/departments' },
-      { icon: Layers,       label: 'Teams Master',       to: '/masters/teams' },
+      { icon: Building2,    label: 'Division Master',       to: '/masters/departments' },
+      { icon: Layers,       label: 'Teams Master',          to: '/masters/teams' },
       { icon: Briefcase,    label: 'Designation Master', to: '/masters/designations' },
       { icon: Globe,        label: 'Branch / Location',  to: '/masters/branches' },
       { icon: Users,        label: 'Customer Master',    to: '/masters/customers' },
