@@ -1,7 +1,8 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import {
   Building2, Search, Plus, Edit2, Trash2, Users,
-  DollarSign, X, Briefcase, Eye, Save, Layers
+  DollarSign, X, Briefcase, Eye, Save, Layers,
+  CheckCircle2, XCircle, AlertTriangle
 } from 'lucide-react';
 import { getStoredEmployees } from '../../utils/employeeStore';
 import './MastersCommon.css';
@@ -29,6 +30,7 @@ const INITIAL_DIVISIONS = [
         id: 101,
         code: 'ENG',
         name: 'Engineering & Technology',
+        description: 'Core software engineering, API architecture, cloud infrastructure, and platform reliability.',
         headName: 'Aarav Sharma',
         headEmpId: 'EMP00101',
         headcount: 58,
@@ -38,6 +40,7 @@ const INITIAL_DIVISIONS = [
         id: 102,
         code: 'DES',
         name: 'Design & User Experience',
+        description: 'Product UI/UX design, design system governance, usability research, and accessibility audits.',
         headName: 'Priya Sundaram',
         headEmpId: 'EMP-2041',
         headcount: 16,
@@ -61,6 +64,7 @@ const INITIAL_DIVISIONS = [
         id: 201,
         code: 'PROD',
         name: 'Production & Manufacturing',
+        description: 'Automated assembly lines, robotics cell manufacturing, and plant shop-floor execution.',
         headName: 'Arun Kumar',
         headEmpId: 'EMP-1082',
         headcount: 84,
@@ -84,6 +88,7 @@ const INITIAL_DIVISIONS = [
         id: 301,
         code: 'QA',
         name: 'Quality Assurance & Testing',
+        description: 'Automated regression testing, ISO-9001 quality validation, and production sign-off audits.',
         headName: 'Meena Ramesh',
         headEmpId: 'EMP-3012',
         headcount: 22,
@@ -107,6 +112,7 @@ const INITIAL_DIVISIONS = [
         id: 401,
         code: 'HR',
         name: 'Human Resources & Talent',
+        description: 'Talent acquisition, onboarding, employee relations, payroll governance, and HR policy compliance.',
         headName: 'Priya Patel',
         headEmpId: 'EMP00102',
         headcount: 12,
@@ -116,6 +122,7 @@ const INITIAL_DIVISIONS = [
         id: 402,
         code: 'FIN',
         name: 'Finance & Accounts',
+        description: 'Corporate accounting, budgeting, treasury operations, vendor billing, and statutory audits.',
         headName: 'Suresh Venkat',
         headEmpId: 'EMP-1033',
         headcount: 14,
@@ -142,12 +149,39 @@ const EMPTY_DEPT_DRAFT = {
   id: null,
   code: '',
   name: '',
+  description: '',
   headName: '',
   headEmpId: '',
   headcount: 10,
   status: 'Active',
 };
 
+/**
+ * Ensures older localStorage records carry normalized defaults for description and status.
+ */
+function normalizeDivisions(list) {
+  return (list || []).map(div => ({
+    ...DEFAULT_DIVISION_FORM,
+    ...div,
+    code: String(div.code || '').trim().toUpperCase(),
+    name: String(div.name || '').trim(),
+    description: div.description || '',
+    status: div.status || 'Active',
+    departments: (Array.isArray(div.departments) ? div.departments : []).map(dept => ({
+      ...EMPTY_DEPT_DRAFT,
+      ...dept,
+      code: String(dept.code || '').trim().toUpperCase(),
+      name: String(dept.name || '').trim(),
+      description: dept.description || '',
+      status: dept.status || 'Active',
+      headcount: Number(dept.headcount) || 0,
+    })),
+  }));
+}
+
+/**
+ * Keeps flattened department list synced in localStorage for downstream masters (Teams, Reporting).
+ */
 function syncFlattenedDepartments(divisions) {
   const flat = divisions.flatMap(div =>
     (div.departments || []).map(dept => ({
@@ -155,10 +189,76 @@ function syncFlattenedDepartments(divisions) {
       divisionId: div.id,
       divisionCode: div.code,
       divisionName: div.name,
+      divisionStatus: div.status,
     }))
   );
   localStorage.setItem('nexa_departments_master', JSON.stringify(flat));
   window.dispatchEvent(new Event('nexa_departments_updated'));
+}
+
+/**
+ * Enforces business rules 1-6 for adding/editing a department inside a selected division.
+ */
+function validateDepartmentCandidate({
+  candidate,
+  targetDivisionId,
+  targetDivisionStatus,
+  currentDivisionDepts,
+  allDivisions,
+}) {
+  const isNew = !candidate.id;
+  if (isNew && targetDivisionStatus === 'Inactive') {
+    return 'Inactive divisions cannot receive new departments. Activate this division first.';
+  }
+
+  const code = String(candidate.code || '').trim().toUpperCase();
+  const name = String(candidate.name || '').trim();
+  if (!code || !name) {
+    return 'Both Department Code and Department Name are required.';
+  }
+
+  // Rule 3: Department codes must be unique globally across all divisions.
+  const sameDivCodeDup = (currentDivisionDepts || []).find(
+    d => d.id !== candidate.id && String(d.code || '').trim().toUpperCase() === code
+  );
+  if (sameDivCodeDup) {
+    return `Department code "${code}" is already used by "${sameDivCodeDup.name}" in this division. Department codes must be unique.`;
+  }
+
+  for (const div of allDivisions || []) {
+    if (div.id === targetDivisionId) continue;
+    const crossDivDup = (div.departments || []).find(
+      d => String(d.code || '').trim().toUpperCase() === code
+    );
+    if (crossDivDup) {
+      return `Department code "${code}" already exists in division "${div.name}" (${crossDivDup.name}). Department codes must be unique.`;
+    }
+  }
+
+  // Rule 4: Department names must be unique within their division.
+  const sameDivNameDup = (currentDivisionDepts || []).find(
+    d => d.id !== candidate.id && String(d.name || '').trim().toLowerCase() === name.toLowerCase()
+  );
+  if (sameDivNameDup) {
+    return `Department name "${name}" already exists in this division.`;
+  }
+
+  return '';
+}
+
+function buildCleanDept(draft) {
+  return {
+    ...EMPTY_DEPT_DRAFT,
+    ...draft,
+    id: draft.id || Date.now() + Math.floor(Math.random() * 1000),
+    code: String(draft.code || '').trim().toUpperCase(),
+    name: String(draft.name || '').trim(),
+    description: String(draft.description || '').trim(),
+    headName: String(draft.headName || '').trim(),
+    headEmpId: String(draft.headEmpId || '').trim(),
+    headcount: Number(draft.headcount) || 0,
+    status: draft.status || 'Active',
+  };
 }
 
 export default function DepartmentMaster() {
@@ -167,13 +267,18 @@ export default function DepartmentMaster() {
       const saved = localStorage.getItem('nexa_divisions_master');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const normalized = normalizeDivisions(parsed);
+          syncFlattenedDepartments(normalized);
+          return normalized;
+        }
       }
     } catch {
-      // ignore
+      // ignore corrupted local storage and fall back to defaults
     }
-    syncFlattenedDepartments(INITIAL_DIVISIONS);
-    return INITIAL_DIVISIONS;
+    const seeded = normalizeDivisions(INITIAL_DIVISIONS);
+    syncFlattenedDepartments(seeded);
+    return seeded;
   });
 
   const employees = useMemo(() => getStoredEmployees(), []);
@@ -193,26 +298,35 @@ export default function DepartmentMaster() {
   const [deptDraft, setDeptDraft] = useState(EMPTY_DEPT_DRAFT);
   const [deptDraftError, setDeptDraftError] = useState('');
 
-  // View Division Modal (+ Quick Add Department popup inside View or directly from card)
+  // Open Division View + Department Management + Department View/Form Modals
   const [viewingItem, setViewingItem] = useState(null);
+  const [viewingDept, setViewingDept] = useState(null);
   const [deptModalDiv, setDeptModalDiv] = useState(null);
   const [deptModalDraft, setDeptModalDraft] = useState(EMPTY_DEPT_DRAFT);
   const [deptModalError, setDeptModalError] = useState('');
 
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useState(null);
+  const toastTimerRef = useRef(null);
 
-  const flash = (msg) => {
-    setToast(msg);
-    setTimeout(() => setToast(''), 3500);
+  const flash = (msg, type = 'success') => {
+    setToast({ msg, type });
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 4000);
   };
 
   const saveToStorage = (updated) => {
-    setDivisions(updated);
-    localStorage.setItem('nexa_divisions_master', JSON.stringify(updated));
-    syncFlattenedDepartments(updated);
+    const normalized = normalizeDivisions(updated);
+    setDivisions(normalized);
+    localStorage.setItem('nexa_divisions_master', JSON.stringify(normalized));
+    syncFlattenedDepartments(normalized);
     if (viewingItem) {
-      const refreshed = updated.find(d => d.id === viewingItem.id);
+      const refreshed = normalized.find(d => d.id === viewingItem.id);
       setViewingItem(refreshed || null);
+    }
+    if (viewingDept) {
+      const parentDiv = normalized.find(d => d.id === viewingDept.divisionId);
+      const refreshedDept = parentDiv?.departments?.find(dp => dp.id === viewingDept.dept.id);
+      setViewingDept(refreshedDept ? { division: parentDiv, divisionId: parentDiv.id, dept: refreshedDept } : null);
     }
   };
 
@@ -226,12 +340,14 @@ export default function DepartmentMaster() {
         dept =>
           (dept.name || '').toLowerCase().includes(q) ||
           (dept.code || '').toLowerCase().includes(q) ||
+          (dept.description || '').toLowerCase().includes(q) ||
           (dept.headName || '').toLowerCase().includes(q)
       );
       const matchesSearch =
         !q ||
         (d.name || '').toLowerCase().includes(q) ||
         (d.code || '').toLowerCase().includes(q) ||
+        (d.description || '').toLowerCase().includes(q) ||
         (d.headName || '').toLowerCase().includes(q) ||
         (d.costCenter || '').toLowerCase().includes(q) ||
         deptMatch;
@@ -288,7 +404,6 @@ export default function DepartmentMaster() {
     }
   };
 
-  // Nested Department CRUD inside Drawer
   const handleSelectDeptHead = (empId, isQuickModal = false) => {
     const emp = employees.find(e => e.id === empId);
     if (!emp) return;
@@ -300,20 +415,21 @@ export default function DepartmentMaster() {
     }));
   };
 
+  // Nested Department CRUD inside Drawer
   const handleSaveDeptInsideDrawer = () => {
-    if (!deptDraft.code.trim() || !deptDraft.name.trim()) {
-      setDeptDraftError('Both Department Code and Department Name are required.');
+    const error = validateDepartmentCandidate({
+      candidate: deptDraft,
+      targetDivisionId: editItem?.id || null,
+      targetDivisionStatus: formData.status,
+      currentDivisionDepts: formData.departments || [],
+      allDivisions: divisions,
+    });
+    if (error) {
+      setDeptDraftError(error);
       return;
     }
-    const cleanDept = {
-      ...deptDraft,
-      id: deptDraft.id || Date.now(),
-      code: deptDraft.code.trim().toUpperCase(),
-      name: deptDraft.name.trim(),
-      headName: (deptDraft.headName || '').trim(),
-      headEmpId: (deptDraft.headEmpId || '').trim(),
-      headcount: Number(deptDraft.headcount) || 0,
-    };
+
+    const cleanDept = buildCleanDept(deptDraft);
     setFormData(prev => {
       const existing = prev.departments || [];
       const nextDepts = deptDraft.id
@@ -337,8 +453,12 @@ export default function DepartmentMaster() {
     }));
   };
 
-  // Direct Add/Edit/Delete Department on an existing Division (from Card / Table / View Modal)
+  // Direct Add/Edit Department inside a selected Division
   const openQuickDeptModal = (div, dept = null) => {
+    if (!dept && div.status === 'Inactive') {
+      flash(`Cannot add new departments to inactive division "${div.name}". Activate the division first.`, 'error');
+      return;
+    }
     setDeptModalDiv(div);
     if (dept) {
       setDeptModalDraft({ ...EMPTY_DEPT_DRAFT, ...dept });
@@ -354,22 +474,22 @@ export default function DepartmentMaster() {
 
   const handleSaveQuickDept = (e) => {
     e.preventDefault();
-    if (!deptModalDraft.code.trim() || !deptModalDraft.name.trim()) {
-      setDeptModalError('Department Code and Department Name are required.');
+    const targetDiv = divisions.find(d => d.id === deptModalDiv.id) || deptModalDiv;
+    const error = validateDepartmentCandidate({
+      candidate: deptModalDraft,
+      targetDivisionId: targetDiv.id,
+      targetDivisionStatus: targetDiv.status,
+      currentDivisionDepts: targetDiv.departments || [],
+      allDivisions: divisions,
+    });
+    if (error) {
+      setDeptModalError(error);
       return;
     }
-    const cleanDept = {
-      ...deptModalDraft,
-      id: deptModalDraft.id || Date.now(),
-      code: deptModalDraft.code.trim().toUpperCase(),
-      name: deptModalDraft.name.trim(),
-      headName: (deptModalDraft.headName || '').trim(),
-      headEmpId: (deptModalDraft.headEmpId || '').trim(),
-      headcount: Number(deptModalDraft.headcount) || 0,
-    };
 
+    const cleanDept = buildCleanDept(deptModalDraft);
     const updated = divisions.map(div => {
-      if (div.id !== deptModalDiv.id) return div;
+      if (div.id !== targetDiv.id) return div;
       const existing = div.departments || [];
       const nextDepts = deptModalDraft.id
         ? existing.map(d => (d.id === deptModalDraft.id ? cleanDept : d))
@@ -380,36 +500,85 @@ export default function DepartmentMaster() {
     saveToStorage(updated);
     flash(
       deptModalDraft.id
-        ? `Department "${cleanDept.name}" updated under ${deptModalDiv.name}.`
-        : `Department "${cleanDept.name}" added under ${deptModalDiv.name}.`
+        ? `Department "${cleanDept.name}" updated under ${targetDiv.name}.`
+        : `Department "${cleanDept.name}" added under ${targetDiv.name}.`
     );
     setDeptModalDiv(null);
   };
 
+  const handleToggleDivisionStatus = (div) => {
+    const nextStatus = div.status === 'Active' ? 'Inactive' : 'Active';
+    const updated = divisions.map(d => (d.id === div.id ? { ...d, status: nextStatus } : d));
+    saveToStorage(updated);
+    flash(`Division "${div.name}" marked as ${nextStatus}.`);
+  };
+
+  const handleToggleDeptStatus = (divId, dept) => {
+    const nextStatus = (dept.status || 'Active') === 'Active' ? 'Inactive' : 'Active';
+    const updated = divisions.map(div => {
+      if (div.id !== divId) return div;
+      return {
+        ...div,
+        departments: (div.departments || []).map(d =>
+          d.id === dept.id ? { ...d, status: nextStatus } : d
+        ),
+      };
+    });
+    saveToStorage(updated);
+    flash(`Department "${dept.name}" marked as ${nextStatus}.`);
+  };
+
   const handleDeleteDeptFromDivision = (divId, deptId, deptName) => {
-    if (!window.confirm(`Remove department "${deptName}" from this division?`)) return;
+    if (!window.confirm(`Delete department "${deptName}" from this division?`)) return;
     const updated = divisions.map(div =>
       div.id === divId
         ? { ...div, departments: (div.departments || []).filter(d => d.id !== deptId) }
         : div
     );
     saveToStorage(updated);
-    flash(`Department "${deptName}" removed.`);
+    flash(`Department "${deptName}" deleted.`);
   };
 
-  const handleDeleteDivision = (id) => {
-    if (window.confirm('Are you sure you want to delete this division and its mapped departments?')) {
-      const updated = divisions.filter(d => d.id !== id);
+  const handleDeleteDivision = (div) => {
+    const count = (div.departments || []).length;
+    // Rule 5: Do not allow deletion of a division containing departments.
+    if (count > 0) {
+      flash(
+        `Cannot delete "${div.name}" because it contains ${count} ${count === 1 ? 'department' : 'departments'}. Delete or remove all departments inside it first.`,
+        'error'
+      );
+      return;
+    }
+    if (window.confirm(`Are you sure you want to delete empty division "${div.name}" (${div.code})?`)) {
+      const updated = divisions.filter(d => d.id !== div.id);
       saveToStorage(updated);
-      flash('Division removed.');
+      if (viewingItem?.id === div.id) setViewingItem(null);
+      flash(`Division "${div.name}" deleted.`);
     }
   };
 
   const handleSubmitDivision = (e) => {
     e.preventDefault();
     const errs = {};
-    if (!formData.code.trim()) errs.code = 'Division code is required';
-    if (!formData.name.trim()) errs.name = 'Division name is required';
+    const cleanCode = formData.code.trim().toUpperCase();
+    const cleanName = formData.name.trim();
+
+    if (!cleanCode) errs.code = 'Division code is required';
+    if (!cleanName) errs.name = 'Division name is required';
+
+    const dupCodeDiv = divisions.find(
+      d => d.id !== editItem?.id && d.code.trim().toUpperCase() === cleanCode
+    );
+    if (cleanCode && dupCodeDiv) {
+      errs.code = `Division code "${cleanCode}" already exists (${dupCodeDiv.name}).`;
+    }
+
+    const dupNameDiv = divisions.find(
+      d => d.id !== editItem?.id && d.name.trim().toLowerCase() === cleanName.toLowerCase()
+    );
+    if (cleanName && dupNameDiv) {
+      errs.name = `Division name "${cleanName}" already exists.`;
+    }
 
     if (Object.keys(errs).length > 0) {
       setFormErrors(errs);
@@ -417,15 +586,32 @@ export default function DepartmentMaster() {
       return;
     }
 
+    // Re-validate nested department uniqueness across other divisions before saving
+    const nestedDepts = formData.departments || [];
+    for (const dept of nestedDepts) {
+      const deptErr = validateDepartmentCandidate({
+        candidate: dept,
+        targetDivisionId: editItem?.id || null,
+        targetDivisionStatus: 'Active', // Existing staged departments remain valid on edit
+        currentDivisionDepts: nestedDepts,
+        allDivisions: divisions,
+      });
+      if (deptErr) {
+        setDeptDraftError(deptErr);
+        setFormTab('departments');
+        return;
+      }
+    }
+
     const compiled = {
       ...formData,
-      code: formData.code.trim().toUpperCase(),
-      name: formData.name.trim(),
+      code: cleanCode,
+      name: cleanName,
       headName: (formData.headName || '').trim(),
       headEmpId: (formData.headEmpId || '').trim(),
       costCenter: (formData.costCenter || '').trim().toUpperCase(),
       description: (formData.description || '').trim(),
-      departments: formData.departments || [],
+      departments: nestedDepts.map(buildCleanDept),
     };
 
     if (editItem) {
@@ -511,7 +697,7 @@ export default function DepartmentMaster() {
             <Search size={16} />
             <input
               type="text"
-              placeholder="Search division name, code, head, or department inside..."
+              placeholder="Search division code, name, description, or department..."
               value={searchQ}
               onChange={(e) => setSearchQ(e.target.value)}
               className="master-search-input"
@@ -531,7 +717,7 @@ export default function DepartmentMaster() {
 
         <div className="master-toolbar__right">
           <span style={{ fontSize: '13px', color: 'var(--gray-500)', fontWeight: 500 }}>
-            {filteredDivisions.length} divisions
+            {filteredDivisions.length} {filteredDivisions.length === 1 ? 'division' : 'divisions'}
           </span>
           <div className="kb-toggle">
             <button
@@ -559,13 +745,10 @@ export default function DepartmentMaster() {
             <table className="master-table">
               <thead>
                 <tr>
-                  <th>Code</th>
+                  <th>Division code</th>
                   <th>Division name</th>
-                  <th>Division head</th>
-                  <th>Departments inside</th>
-                  <th>Staff count</th>
-                  <th>Budget</th>
-                  <th>Location</th>
+                  <th>Description</th>
+                  <th>No. of departments</th>
                   <th>Status</th>
                   <th style={{ textAlign: 'right' }}>Actions</th>
                 </tr>
@@ -573,7 +756,7 @@ export default function DepartmentMaster() {
               <tbody>
                 {filteredDivisions.length === 0 ? (
                   <tr>
-                    <td colSpan={9}>
+                    <td colSpan={6}>
                       <div className="master-empty">
                         <Building2 size={36} />
                         <h4>No matching divisions found</h4>
@@ -583,7 +766,7 @@ export default function DepartmentMaster() {
                 ) : (
                   filteredDivisions.map(d => {
                     const deptList = d.departments || [];
-                    const staffTotal = getDivisionHeadcount(d);
+                    const isActive = (d.status || 'Active') === 'Active';
                     return (
                       <tr key={d.id}>
                         <td>
@@ -592,68 +775,83 @@ export default function DepartmentMaster() {
                           </span>
                         </td>
                         <td>
-                          <strong style={{ color: 'var(--gray-900)' }}>{d.name}</strong>
-                          <div style={{ fontSize: '11px', color: 'var(--gray-500)' }}>{d.costCenter || '—'}</div>
-                        </td>
-                        <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <div
-                              style={{
-                                width: '28px',
-                                height: '28px',
-                                borderRadius: '50%',
-                                background: 'var(--navy-100)',
-                                color: 'var(--navy-700)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                fontSize: '11px',
-                                fontWeight: 700,
-                              }}
-                            >
-                              {(d.headName || 'NA').split(' ').filter(Boolean).slice(0, 2).map(n => n[0]).join('')}
-                            </div>
-                            <div>
-                              <div style={{ fontSize: '12.5px', fontWeight: 600 }}>{d.headName || 'Unassigned'}</div>
-                              <div style={{ fontSize: '11px', color: 'var(--gray-500)' }}>{d.headEmpId || '—'}</div>
-                            </div>
+                          <button
+                            type="button"
+                            onClick={() => setViewingItem(d)}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              padding: 0,
+                              textAlign: 'left',
+                              cursor: 'pointer',
+                            }}
+                            title="Open Division & Manage Departments"
+                          >
+                            <strong style={{ color: '#162b57', textDecoration: 'underline', textUnderlineOffset: 2 }}>
+                              {d.name}
+                            </strong>
+                          </button>
+                          <div style={{ fontSize: '11px', color: 'var(--gray-500)', marginTop: 2 }}>
+                            Head: {d.headName || 'Unassigned'} {d.location ? `· ${d.location}` : ''}
                           </div>
                         </td>
-                        <td style={{ maxWidth: 260 }}>
-                          {deptList.length === 0 ? (
-                            <span style={{ fontSize: 12, color: '#94a3b8' }}>No departments</span>
-                          ) : (
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                              {deptList.map(dept => (
-                                <span key={dept.id} className="badge badge--purple" title={dept.name}>
-                                  {dept.code}: {dept.name}
-                                </span>
-                              ))}
-                            </div>
-                          )}
+                        <td style={{ maxWidth: 320, fontSize: '12.5px', color: 'var(--gray-600)' }}>
+                          {d.description || '—'}
                         </td>
                         <td>
-                          <span className="badge badge--gray">{staffTotal} members</span>
+                          <button
+                            type="button"
+                            onClick={() => setViewingItem(d)}
+                            className="badge badge--purple"
+                            style={{ border: 'none', cursor: 'pointer' }}
+                            title="View departments inside this division"
+                          >
+                            {deptList.length} {deptList.length === 1 ? 'Department' : 'Departments'}
+                          </button>
                         </td>
-                        <td style={{ fontWeight: 600, fontSize: '12.5px' }}>{d.budget || '—'}</td>
-                        <td style={{ fontSize: '12px', color: 'var(--gray-600)' }}>{d.location || '—'}</td>
                         <td>
-                          <span className={`badge ${d.status === 'Active' ? 'badge--active' : 'badge--inactive'}`}>
+                          <span className={`badge ${isActive ? 'badge--active' : 'badge--inactive'}`}>
                             {d.status}
                           </span>
                         </td>
                         <td style={{ textAlign: 'right' }}>
                           <div className="action-btn-group" style={{ justifyContent: 'flex-end' }}>
-                            <button className="icon-btn" title="Add Department Inside Division" onClick={() => openQuickDeptModal(d)}>
-                              <Plus size={15} />
-                            </button>
-                            <button className="icon-btn" title="View Division & Departments" onClick={() => setViewingItem(d)}>
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              title="View Division & Manage Departments"
+                              onClick={() => setViewingItem(d)}
+                            >
                               <Eye size={15} />
                             </button>
-                            <button className="icon-btn" title="Edit Division" onClick={() => handleOpenEditDivision(d)}>
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              title="Edit Division"
+                              onClick={() => handleOpenEditDivision(d)}
+                            >
                               <Edit2 size={15} />
                             </button>
-                            <button className="icon-btn icon-btn--danger" title="Delete Division" onClick={() => handleDeleteDivision(d.id)}>
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              title={isActive ? 'Deactivate Division' : 'Activate Division'}
+                              style={{ color: isActive ? '#d97706' : '#059669' }}
+                              onClick={() => handleToggleDivisionStatus(d)}
+                            >
+                              {isActive ? <XCircle size={15} /> : <CheckCircle2 size={15} />}
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-btn icon-btn--danger"
+                              title={
+                                deptList.length > 0
+                                  ? 'Cannot delete: division contains departments'
+                                  : 'Delete Division'
+                              }
+                              style={deptList.length > 0 ? { opacity: 0.45 } : undefined}
+                              onClick={() => handleDeleteDivision(d)}
+                            >
                               <Trash2 size={15} />
                             </button>
                           </div>
@@ -688,20 +886,37 @@ export default function DepartmentMaster() {
                   ) : (
                     colItems.map(d => {
                       const deptList = d.departments || [];
-                      const staffTotal = getDivisionHeadcount(d);
+                      const isActive = (d.status || 'Active') === 'Active';
                       return (
                         <div key={d.id} className="kb-card">
                           <div className="kb-card-top">
                             <span className="badge badge--blue" style={{ fontFamily: 'monospace' }}>{d.code}</span>
-                            <span className="badge badge--purple">{deptList.length} {deptList.length === 1 ? 'Dept' : 'Depts'}</span>
+                            <span className="badge badge--purple">
+                              {deptList.length} {deptList.length === 1 ? 'Dept' : 'Depts'}
+                            </span>
                           </div>
-                          <div className="kb-card-title">{d.name}</div>
-                          <div className="kb-card-sub">
-                            Head: {d.headName || 'Unassigned'} {d.headEmpId ? `(${d.headEmpId})` : ''}
+                          <div
+                            className="kb-card-title"
+                            style={{ cursor: 'pointer', color: '#162b57' }}
+                            onClick={() => setViewingItem(d)}
+                            title="Open Division & Manage Departments"
+                          >
+                            {d.name}
+                          </div>
+                          <div
+                            className="kb-card-sub"
+                            style={{
+                              display: '-webkit-box',
+                              WebkitLineClamp: 2,
+                              WebkitBoxOrient: 'vertical',
+                              overflow: 'hidden',
+                            }}
+                          >
+                            {d.description || 'No description provided'}
                           </div>
                           <div className="kb-card-meta">
-                            <span>{staffTotal} members</span>
-                            <span>· {d.budget || '—'}</span>
+                            <span>Head: {d.headName || 'Unassigned'}</span>
+                            <span>· {getDivisionHeadcount(d)} staff</span>
                           </div>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 4 }}>
                             {deptList.length === 0 ? (
@@ -715,9 +930,9 @@ export default function DepartmentMaster() {
                                     fontWeight: 600,
                                     padding: '2px 7px',
                                     borderRadius: 6,
-                                    background: '#f1f5f9',
-                                    color: '#334155',
-                                    border: '1px solid #e2e8f0',
+                                    background: (dept.status || 'Active') === 'Active' ? '#f1f5f9' : '#fef2f2',
+                                    color: (dept.status || 'Active') === 'Active' ? '#334155' : '#991b1b',
+                                    border: `1px solid ${(dept.status || 'Active') === 'Active' ? '#e2e8f0' : '#fecaca'}`,
                                   }}
                                 >
                                   {dept.code} · {dept.name}
@@ -726,18 +941,59 @@ export default function DepartmentMaster() {
                             )}
                           </div>
                           <div className="kb-card-foot">
-                            <span style={{ fontSize: 11.5, color: '#64748b' }}>{d.location || 'HQ'}</span>
+                            <span className={`badge ${isActive ? 'badge--active' : 'badge--inactive'}`}>
+                              {d.status}
+                            </span>
                             <div className="action-btn-group">
-                              <button className="icon-btn" title="Add Department Inside Division" onClick={() => openQuickDeptModal(d)}>
+                              <button
+                                type="button"
+                                className="icon-btn"
+                                title={
+                                  isActive
+                                    ? 'Add Department Inside Division'
+                                    : 'Cannot add department: Division is Inactive'
+                                }
+                                style={!isActive ? { opacity: 0.45 } : undefined}
+                                onClick={() => openQuickDeptModal(d)}
+                              >
                                 <Plus size={14} />
                               </button>
-                              <button className="icon-btn" title="View Division & Departments" onClick={() => setViewingItem(d)}>
+                              <button
+                                type="button"
+                                className="icon-btn"
+                                title="View Division & Manage Departments"
+                                onClick={() => setViewingItem(d)}
+                              >
                                 <Eye size={14} />
                               </button>
-                              <button className="icon-btn" title="Edit Division" onClick={() => handleOpenEditDivision(d)}>
+                              <button
+                                type="button"
+                                className="icon-btn"
+                                title="Edit Division"
+                                onClick={() => handleOpenEditDivision(d)}
+                              >
                                 <Edit2 size={14} />
                               </button>
-                              <button className="icon-btn icon-btn--danger" title="Delete Division" onClick={() => handleDeleteDivision(d.id)}>
+                              <button
+                                type="button"
+                                className="icon-btn"
+                                title={isActive ? 'Deactivate Division' : 'Activate Division'}
+                                style={{ color: isActive ? '#d97706' : '#059669' }}
+                                onClick={() => handleToggleDivisionStatus(d)}
+                              >
+                                {isActive ? <XCircle size={14} /> : <CheckCircle2 size={14} />}
+                              </button>
+                              <button
+                                type="button"
+                                className="icon-btn icon-btn--danger"
+                                title={
+                                  deptList.length > 0
+                                    ? 'Cannot delete: division contains departments'
+                                    : 'Delete Division'
+                                }
+                                style={deptList.length > 0 ? { opacity: 0.45 } : undefined}
+                                onClick={() => handleDeleteDivision(d)}
+                              >
                                 <Trash2 size={14} />
                               </button>
                             </div>
@@ -754,7 +1010,7 @@ export default function DepartmentMaster() {
       )}
 
       {/* ─────────────────────────────────────────
-          VIEW DIVISION MODAL (With Nested Departments CRUD)
+          VIEW DIVISION MODAL + DEPARTMENT MANAGEMENT INSIDE DIVISION
          ───────────────────────────────────────── */}
       {viewingItem && (
         <div className="emp-modal-overlay" onClick={() => setViewingItem(null)}>
@@ -772,122 +1028,209 @@ export default function DepartmentMaster() {
                     </span>
                   </div>
                   <p className="emp-view-desig">
-                    {viewingItem.location || 'Headquarters'} • <span className="emp-view-dept">{(viewingItem.departments || []).length} Departments</span>
+                    {viewingItem.location || 'Headquarters'} •{' '}
+                    <span className="emp-view-dept">
+                      {(viewingItem.departments || []).length}{' '}
+                      {(viewingItem.departments || []).length === 1 ? 'Department' : 'Departments'}
+                    </span>
                   </p>
-                  <p className="emp-view-id">Division Code: <strong>{viewingItem.code}</strong> · Cost Center: <strong>{viewingItem.costCenter || '—'}</strong></p>
+                  <p className="emp-view-id">
+                    Division Code: <strong>{viewingItem.code}</strong> · Cost Center: <strong>{viewingItem.costCenter || '—'}</strong>
+                  </p>
                 </div>
               </div>
               <div className="emp-view-header__actions">
-                <button className="emp-btn emp-btn--secondary" onClick={() => openQuickDeptModal(viewingItem)}>
-                  <Plus size={14} /> Add Department
+                <button
+                  type="button"
+                  className="emp-btn emp-btn--secondary"
+                  onClick={() => handleToggleDivisionStatus(viewingItem)}
+                >
+                  {viewingItem.status === 'Active' ? (
+                    <><XCircle size={14} /> Deactivate</>
+                  ) : (
+                    <><CheckCircle2 size={14} /> Activate</>
+                  )}
                 </button>
-                <button className="emp-btn emp-btn--primary" onClick={() => handleOpenEditDivision(viewingItem)}>
+                <button
+                  type="button"
+                  className="emp-btn emp-btn--primary"
+                  onClick={() => handleOpenEditDivision(viewingItem)}
+                >
                   <Edit2 size={14} /> Edit Division
                 </button>
-                <button className="emp-modal-close" onClick={() => setViewingItem(null)}>
+                <button type="button" className="emp-modal-close" onClick={() => setViewingItem(null)}>
                   <X size={18} />
                 </button>
               </div>
             </div>
 
             <div className="emp-view-body">
+              {/* Division Details */}
               <div className="emp-view-section">
                 <h4 className="emp-view-section-title">
-                  <Briefcase size={15} /> Division Leadership &amp; Overview
+                  <Briefcase size={15} /> Division Details
                 </h4>
                 <div className="emp-view-grid">
                   <div className="emp-view-field">
+                    <span className="label">Division Code</span>
+                    <span className="val">{viewingItem.code}</span>
+                  </div>
+                  <div className="emp-view-field">
+                    <span className="label">Division Name</span>
+                    <span className="val">{viewingItem.name}</span>
+                  </div>
+                  <div className="emp-view-field">
+                    <span className="label">Status</span>
+                    <span className="val">{viewingItem.status}</span>
+                  </div>
+                  <div className="emp-view-field">
                     <span className="label">Division Head</span>
-                    <span className="val">{viewingItem.headName || 'Unassigned'} {viewingItem.headEmpId ? `(${viewingItem.headEmpId})` : ''}</span>
+                    <span className="val">
+                      {viewingItem.headName || 'Unassigned'} {viewingItem.headEmpId ? `(${viewingItem.headEmpId})` : ''}
+                    </span>
                   </div>
                   <div className="emp-view-field">
-                    <span className="label">Total Division Staff</span>
-                    <span className="val">{getDivisionHeadcount(viewingItem)} members</span>
+                    <span className="label">Number of Departments</span>
+                    <span className="val">{(viewingItem.departments || []).length}</span>
                   </div>
                   <div className="emp-view-field">
-                    <span className="label">Annual Budget Pool</span>
-                    <span className="val">{viewingItem.budget || '—'}</span>
+                    <span className="label">Annual Budget / Staff</span>
+                    <span className="val">{viewingItem.budget || '—'} · {getDivisionHeadcount(viewingItem)} members</span>
                   </div>
                   <div className="emp-view-field" style={{ gridColumn: 'span 3' }}>
-                    <span className="label">Mandate &amp; Scope</span>
+                    <span className="label">Description</span>
                     <span className="val">{viewingItem.description || '—'}</span>
                   </div>
                 </div>
               </div>
 
-              {/* Nested Departments inside this Division */}
+              {/* Department Management Inside Selected Division */}
               <div className="emp-view-section">
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, gap: 12, flexWrap: 'wrap' }}>
                   <h4 className="emp-view-section-title" style={{ marginBottom: 0 }}>
-                    <Layers size={15} /> Departments Inside {viewingItem.name} ({(viewingItem.departments || []).length})
+                    <Layers size={15} /> Department Management — {viewingItem.name} ({(viewingItem.departments || []).length})
                   </h4>
                   <button
                     type="button"
                     className="btn-primary"
-                    style={{ padding: '6px 12px', fontSize: 12 }}
+                    style={{
+                      padding: '6px 12px',
+                      fontSize: 12,
+                      opacity: viewingItem.status === 'Inactive' ? 0.55 : 1,
+                    }}
                     onClick={() => openQuickDeptModal(viewingItem)}
                   >
                     <Plus size={13} /> Add Department
                   </button>
                 </div>
 
+                {viewingItem.status === 'Inactive' && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      padding: '9px 12px',
+                      marginBottom: 12,
+                      borderRadius: 8,
+                      background: '#fffbeb',
+                      border: '1px solid #fde68a',
+                      color: '#92400e',
+                      fontSize: 12.5,
+                      fontWeight: 500,
+                    }}
+                  >
+                    <AlertTriangle size={15} />
+                    <span>
+                      This division is currently <strong>Inactive</strong>. Activate the division above before adding new departments.
+                    </span>
+                  </div>
+                )}
+
                 {(viewingItem.departments || []).length === 0 ? (
                   <div style={{ padding: 20, textAlign: 'center', color: '#64748b', border: '1px dashed #cbd5e1', borderRadius: 10 }}>
-                    No departments added under this division yet. Click &ldquo;Add Department&rdquo; above.
+                    {viewingItem.status === 'Inactive'
+                      ? 'No departments belong to this inactive division.'
+                      : 'No departments added under this division yet. Click “Add Department” above.'}
                   </div>
                 ) : (
                   <div className="master-table-card">
                     <table className="master-table">
                       <thead>
                         <tr>
-                          <th>Dept code</th>
+                          <th>Department code</th>
                           <th>Department name</th>
-                          <th>Department hod</th>
-                          <th>Headcount</th>
+                          <th>Description</th>
                           <th>Status</th>
                           <th style={{ textAlign: 'right' }}>Actions</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {(viewingItem.departments || []).map(dept => (
-                          <tr key={dept.id}>
-                            <td>
-                              <span className="badge badge--blue" style={{ fontFamily: 'monospace' }}>{dept.code}</span>
-                            </td>
-                            <td>
-                              <strong>{dept.name}</strong>
-                            </td>
-                            <td>
-                              {dept.headName || 'Unassigned'} {dept.headEmpId ? `(${dept.headEmpId})` : ''}
-                            </td>
-                            <td>{dept.headcount || 0} members</td>
-                            <td>
-                              <span className={`badge ${(dept.status || 'Active') === 'Active' ? 'badge--active' : 'badge--inactive'}`}>
-                                {dept.status || 'Active'}
-                              </span>
-                            </td>
-                            <td style={{ textAlign: 'right' }}>
-                              <div className="action-btn-group" style={{ justifyContent: 'flex-end' }}>
-                                <button
-                                  type="button"
-                                  className="icon-btn"
-                                  title="Edit Department"
-                                  onClick={() => openQuickDeptModal(viewingItem, dept)}
-                                >
-                                  <Edit2 size={14} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="icon-btn icon-btn--danger"
-                                  title="Remove Department"
-                                  onClick={() => handleDeleteDeptFromDivision(viewingItem.id, dept.id, dept.name)}
-                                >
-                                  <Trash2 size={14} />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
+                        {(viewingItem.departments || []).map(dept => {
+                          const deptActive = (dept.status || 'Active') === 'Active';
+                          return (
+                            <tr key={dept.id}>
+                              <td>
+                                <span className="badge badge--blue" style={{ fontFamily: 'monospace' }}>
+                                  {dept.code}
+                                </span>
+                              </td>
+                              <td>
+                                <strong>{dept.name}</strong>
+                                {dept.headName && (
+                                  <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                                    HOD: {dept.headName}
+                                  </div>
+                                )}
+                              </td>
+                              <td style={{ maxWidth: 260, fontSize: 12.5, color: '#475569' }}>
+                                {dept.description || '—'}
+                              </td>
+                              <td>
+                                <span className={`badge ${deptActive ? 'badge--active' : 'badge--inactive'}`}>
+                                  {dept.status || 'Active'}
+                                </span>
+                              </td>
+                              <td style={{ textAlign: 'right' }}>
+                                <div className="action-btn-group" style={{ justifyContent: 'flex-end' }}>
+                                  <button
+                                    type="button"
+                                    className="icon-btn"
+                                    title="View Department Details"
+                                    onClick={() => setViewingDept({ division: viewingItem, divisionId: viewingItem.id, dept })}
+                                  >
+                                    <Eye size={14} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="icon-btn"
+                                    title="Edit Department"
+                                    onClick={() => openQuickDeptModal(viewingItem, dept)}
+                                  >
+                                    <Edit2 size={14} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="icon-btn"
+                                    title={deptActive ? 'Deactivate Department' : 'Activate Department'}
+                                    style={{ color: deptActive ? '#d97706' : '#059669' }}
+                                    onClick={() => handleToggleDeptStatus(viewingItem.id, dept)}
+                                  >
+                                    {deptActive ? <XCircle size={14} /> : <CheckCircle2 size={14} />}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="icon-btn icon-btn--danger"
+                                    title="Delete Department"
+                                    onClick={() => handleDeleteDeptFromDivision(viewingItem.id, dept.id, dept.name)}
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -896,10 +1239,10 @@ export default function DepartmentMaster() {
             </div>
 
             <div className="emp-view-footer">
-              <button className="emp-btn emp-btn--ghost" onClick={() => setViewingItem(null)}>
+              <button type="button" className="emp-btn emp-btn--ghost" onClick={() => setViewingItem(null)}>
                 Close
               </button>
-              <button className="emp-btn emp-btn--primary" onClick={() => handleOpenEditDivision(viewingItem, 'departments')}>
+              <button type="button" className="emp-btn emp-btn--primary" onClick={() => handleOpenEditDivision(viewingItem, 'departments')}>
                 <Layers size={14} /> Manage in Drawer
               </button>
             </div>
@@ -908,10 +1251,96 @@ export default function DepartmentMaster() {
       )}
 
       {/* ─────────────────────────────────────────
-          QUICK ADD / EDIT DEPARTMENT MODAL (Inside Selected Division)
+          VIEW SINGLE DEPARTMENT DETAILS MODAL
+         ───────────────────────────────────────── */}
+      {viewingDept && (
+        <div className="modal-overlay" style={{ zIndex: 1100 }} onClick={() => setViewingDept(null)}>
+          <div className="modal-card" onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>
+                <Layers size={18} />
+                Department Details — {viewingDept.dept.code}
+              </h3>
+              <button type="button" className="modal-close-btn" onClick={() => setViewingDept(null)}>
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="modal-body">
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '10px 12px',
+                  borderRadius: 8,
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  marginBottom: 14,
+                  fontSize: 12.5,
+                }}
+              >
+                <span>
+                  Division: <strong>{viewingDept.division.name}</strong> ({viewingDept.division.code})
+                </span>
+                <span className={`badge ${(viewingDept.dept.status || 'Active') === 'Active' ? 'badge--active' : 'badge--inactive'}`}>
+                  {viewingDept.dept.status || 'Active'}
+                </span>
+              </div>
+
+              <div className="emp-view-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
+                <div className="emp-view-field">
+                  <span className="label">Department Code</span>
+                  <span className="val">{viewingDept.dept.code}</span>
+                </div>
+                <div className="emp-view-field">
+                  <span className="label">Department Name</span>
+                  <span className="val">{viewingDept.dept.name}</span>
+                </div>
+                <div className="emp-view-field">
+                  <span className="label">Department HOD</span>
+                  <span className="val">
+                    {viewingDept.dept.headName || 'Unassigned'}{' '}
+                    {viewingDept.dept.headEmpId ? `(${viewingDept.dept.headEmpId})` : ''}
+                  </span>
+                </div>
+                <div className="emp-view-field">
+                  <span className="label">Staff Headcount</span>
+                  <span className="val">{viewingDept.dept.headcount || 0} members</span>
+                </div>
+                <div className="emp-view-field" style={{ gridColumn: 'span 2' }}>
+                  <span className="label">Description</span>
+                  <span className="val">{viewingDept.dept.description || '—'}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="modal-footer">
+              <button type="button" className="btn-secondary" onClick={() => setViewingDept(null)}>
+                Close
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => {
+                  const targetDiv = viewingDept.division;
+                  const targetDept = viewingDept.dept;
+                  setViewingDept(null);
+                  openQuickDeptModal(targetDiv, targetDept);
+                }}
+              >
+                <Edit2 size={14} /> Edit Department
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ─────────────────────────────────────────
+          ADD / EDIT DEPARTMENT MODAL (Inside Selected Division — No Division Dropdown)
          ───────────────────────────────────────── */}
       {deptModalDiv && (
-        <div className="modal-overlay" onClick={() => setDeptModalDiv(null)}>
+        <div className="modal-overlay" style={{ zIndex: 1100 }} onClick={() => setDeptModalDiv(null)}>
           <div className="modal-card" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <h3>
@@ -920,18 +1349,40 @@ export default function DepartmentMaster() {
                   ? `Edit Department — ${deptModalDiv.name}`
                   : `Add Department to ${deptModalDiv.name}`}
               </h3>
-              <button className="modal-close-btn" onClick={() => setDeptModalDiv(null)}>
+              <button type="button" className="modal-close-btn" onClick={() => setDeptModalDiv(null)}>
                 <X size={18} />
               </button>
             </div>
 
             <form onSubmit={handleSaveQuickDept}>
               <div className="modal-body">
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '8px 12px',
+                    borderRadius: 8,
+                    background: '#eff6ff',
+                    border: '1px solid #bfdbfe',
+                    color: '#162b57',
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    marginBottom: 12,
+                  }}
+                >
+                  <span>Division: {deptModalDiv.name} ({deptModalDiv.code})</span>
+                  <span className={`badge ${deptModalDiv.status === 'Active' ? 'badge--active' : 'badge--inactive'}`}>
+                    {deptModalDiv.status}
+                  </span>
+                </div>
+
                 {deptModalError && (
-                  <div style={{ padding: '8px 12px', borderRadius: 8, background: '#fef2f2', color: '#dc2626', fontSize: 12.5, fontWeight: 600 }}>
+                  <div style={{ padding: '8px 12px', borderRadius: 8, background: '#fef2f2', color: '#dc2626', fontSize: 12.5, fontWeight: 600, marginBottom: 12 }}>
                     {deptModalError}
                   </div>
                 )}
+
                 <div className="form-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
                   <div>
                     <label className="form-label">Department Code <span className="required">*</span></label>
@@ -940,8 +1391,12 @@ export default function DepartmentMaster() {
                       required
                       className="form-input"
                       placeholder="e.g. ENG"
+                      style={{ textTransform: 'uppercase' }}
                       value={deptModalDraft.code}
-                      onChange={e => setDeptModalDraft({ ...deptModalDraft, code: e.target.value.toUpperCase() })}
+                      onChange={e => {
+                        setDeptModalDraft({ ...deptModalDraft, code: e.target.value.toUpperCase() });
+                        if (deptModalError) setDeptModalError('');
+                      }}
                     />
                   </div>
                   <div>
@@ -963,7 +1418,20 @@ export default function DepartmentMaster() {
                       className="form-input"
                       placeholder="e.g. Cloud & DevOps Engineering"
                       value={deptModalDraft.name}
-                      onChange={e => setDeptModalDraft({ ...deptModalDraft, name: e.target.value })}
+                      onChange={e => {
+                        setDeptModalDraft({ ...deptModalDraft, name: e.target.value });
+                        if (deptModalError) setDeptModalError('');
+                      }}
+                    />
+                  </div>
+                  <div className="form-group--full">
+                    <label className="form-label">Description</label>
+                    <textarea
+                      rows={3}
+                      className="form-textarea"
+                      placeholder="Department responsibilities, functional scope, and deliverables..."
+                      value={deptModalDraft.description}
+                      onChange={e => setDeptModalDraft({ ...deptModalDraft, description: e.target.value })}
                     />
                   </div>
                   <div>
@@ -1068,6 +1536,7 @@ export default function DepartmentMaster() {
                       value={formData.code}
                       onChange={e => updateField('code', e.target.value.toUpperCase())}
                     />
+                    {formErrors.code && <span className="emp-field-error">{formErrors.code}</span>}
                   </div>
                   <div className="emp-form-field emp-form-field--inline">
                     <label>Cost Center</label>
@@ -1179,6 +1648,27 @@ export default function DepartmentMaster() {
 
                 {formTab === 'departments' && (
                   <div>
+                    {formData.status === 'Inactive' && !deptDraft.id && (
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 8,
+                          padding: '9px 12px',
+                          marginBottom: 14,
+                          borderRadius: 8,
+                          background: '#fffbeb',
+                          border: '1px solid #fde68a',
+                          color: '#92400e',
+                          fontSize: 12.5,
+                          fontWeight: 500,
+                        }}
+                      >
+                        <AlertTriangle size={15} />
+                        <span>Division status is Inactive. Set division status to Active above before adding new departments.</span>
+                      </div>
+                    )}
+
                     <FormSection title={deptDraft.id ? 'Edit Department Inside Division' : 'Add Department Inside Division'}>
                       <Field label="Department Code" required>
                         <input
@@ -1192,7 +1682,7 @@ export default function DepartmentMaster() {
                           }}
                         />
                       </Field>
-                      <Field label="Department Name" required span={2}>
+                      <Field label="Department Name" required>
                         <input
                           className="emp-input"
                           placeholder="e.g. Engineering & Technology"
@@ -1201,6 +1691,26 @@ export default function DepartmentMaster() {
                             setDeptDraft(prev => ({ ...prev, name: e.target.value }));
                             setDeptDraftError('');
                           }}
+                        />
+                      </Field>
+                      <Field label="Status">
+                        <select
+                          className="emp-input"
+                          value={deptDraft.status}
+                          onChange={e => setDeptDraft(prev => ({ ...prev, status: e.target.value }))}
+                        >
+                          <option value="Active">Active</option>
+                          <option value="Inactive">Inactive</option>
+                        </select>
+                      </Field>
+                      <Field label="Description" span={3}>
+                        <textarea
+                          rows={2}
+                          className="emp-input"
+                          style={{ resize: 'vertical', minHeight: 58 }}
+                          placeholder="Department responsibilities and functional scope..."
+                          value={deptDraft.description}
+                          onChange={e => setDeptDraft(prev => ({ ...prev, description: e.target.value }))}
                         />
                       </Field>
                       <Field label="Pick Department HOD">
@@ -1234,7 +1744,7 @@ export default function DepartmentMaster() {
                           onChange={e => setDeptDraft(prev => ({ ...prev, headcount: Number(e.target.value) || 0 }))}
                         />
                       </Field>
-                      <div className="emp-form-field--span-2" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <div className="emp-form-field--span-3" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         <button
                           type="button"
                           className="emp-btn emp-btn--secondary"
@@ -1246,14 +1756,14 @@ export default function DepartmentMaster() {
                           <button
                             type="button"
                             className="emp-btn emp-btn--ghost"
-                            onClick={() => setDeptDraft(EMPTY_DEPT_DRAFT)}
+                            onClick={() => { setDeptDraft(EMPTY_DEPT_DRAFT); setDeptDraftError(''); }}
                           >
                             Cancel Edit
                           </button>
                         )}
                       </div>
                       {deptDraftError && (
-                        <div className="emp-form-field--span-2" style={{ color: '#dc2626', fontSize: 12, fontWeight: 600 }}>
+                        <div className="emp-form-field--span-3" style={{ color: '#dc2626', fontSize: 12, fontWeight: 600 }}>
                           {deptDraftError}
                         </div>
                       )}
@@ -1272,10 +1782,10 @@ export default function DepartmentMaster() {
                           <table className="master-table">
                             <thead>
                               <tr>
-                                <th>Code</th>
+                                <th>Department code</th>
                                 <th>Department name</th>
-                                <th>Department hod</th>
-                                <th>Headcount</th>
+                                <th>Description</th>
+                                <th>Status</th>
                                 <th style={{ textAlign: 'right' }}>Actions</th>
                               </tr>
                             </thead>
@@ -1286,8 +1796,12 @@ export default function DepartmentMaster() {
                                     <span className="badge badge--blue" style={{ fontFamily: 'monospace' }}>{dept.code}</span>
                                   </td>
                                   <td><strong>{dept.name}</strong></td>
-                                  <td>{dept.headName || 'Unassigned'}</td>
-                                  <td>{dept.headcount || 0} members</td>
+                                  <td style={{ fontSize: 12, color: '#475569' }}>{dept.description || '—'}</td>
+                                  <td>
+                                    <span className={`badge ${(dept.status || 'Active') === 'Active' ? 'badge--active' : 'badge--inactive'}`}>
+                                      {dept.status || 'Active'}
+                                    </span>
+                                  </td>
                                   <td style={{ textAlign: 'right' }}>
                                     <div className="action-btn-group" style={{ justifyContent: 'flex-end' }}>
                                       <button
@@ -1334,7 +1848,14 @@ export default function DepartmentMaster() {
         </div>
       )}
 
-      {toast && <div className="master-toast">{toast}</div>}
+      {toast && (
+        <div
+          className="master-toast"
+          style={toast.type === 'error' ? { background: '#991b1b', border: '1px solid #fecaca' } : undefined}
+        >
+          {toast.msg}
+        </div>
+      )}
     </div>
   );
 }
